@@ -11,7 +11,10 @@ from rest_framework.response import Response
 
 import telebot
 
-
+bot = telebot.TeleBot(
+    settings.TELEGRAM_TOKEN,
+    threaded=False
+)
 @api_view(['GET'])
 def Dlist(request):
     all_data = Dht11.objects.all()
@@ -57,7 +60,6 @@ class Dhtviews(generics.CreateAPIView):
             )
 
             # Telegram notification
-            bot = telebot.TeleBot(settings.TELEGRAM_TOKEN)
 
             bot.send_message(
                 settings.TELEGRAM_CHAT_ID,

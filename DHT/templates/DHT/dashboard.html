@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DHT11 Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #f4f6f8; --card: #ffffff; --text: #1f2933; --muted: #6b7785;
+      --temp: #e5484d; --hum: #2f80ed; --border: #e2e6ea;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #12161b; --card: #1b2128; --text: #e8ecf0; --muted: #94a0ad;
+        --border: #2a323b;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    .wrap { max-width: 1200px; margin: 0 auto; }
+    h1 { font-size: 1.4rem; margin: 0 0 4px; }
+    .sub { color: var(--muted); font-size: .9rem; margin-bottom: 20px; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 16px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+    .label { color: var(--muted); font-size: .85rem; text-transform: uppercase; letter-spacing: .05em; }
+    .value { font-size: 3rem; font-weight: 700; margin-top: 6px; }
+    .temp .value { color: var(--temp); }
+    .hum .value { color: var(--hum); }
+    .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 16px; }
+    .chart-card { height: 380px; }
+    #status { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #999; margin-right: 6px; }
+    #status.ok { background: #2da44e; }
+    #status.err { background: #e5484d; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>DHT11 Sensor Dashboard</h1>
+    <div class="sub"><span id="status"></span><span id="updated">Waiting for data...</span></div>
+
+    <div class="cards">
+      <div class="card temp">
+        <div class="label">Temperature</div>
+        <div class="value"><span id="temp">--</span> °C</div>
+      </div>
+      <div class="card hum">
+        <div class="label">Humidity</div>
+        <div class="value"><span id="hum">--</span> %</div>
+      </div>
+    </div>
+
+    <div class="charts">
+      <section class="card chart-card">
+        <div class="label">Temperature history</div>
+        <canvas id="temperature-chart" aria-label="Temperature history chart"></canvas>
+      </section>
+      <section class="card chart-card">
+        <div class="label">Humidity history</div>
+        <canvas id="humidity-chart" aria-label="Humidity history chart"></canvas>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    const LIMIT = 60;          // number of points on the graph
+    const REFRESH_MS = 1000;   // refresh interval
+
+    const css = getComputedStyle(document.documentElement);
+    const tempColor = css.getPropertyValue('--temp').trim();
+    const humColor = css.getPropertyValue('--hum').trim();
+    const gridColor = css.getPropertyValue('--border').trim();
+    const textColor = css.getPropertyValue('--muted').trim();
+
+    function createChart(canvasId, label, color, unit) {
+      return new Chart(document.getElementById(canvasId), {
+        type: 'line',
+        data: {
+          labels: [],
+          datasets: [
+            { label: label, data: [], borderColor: color, backgroundColor: color,
+              tension: 0.3, pointRadius: 2 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: { legend: { labels: { color: textColor } } },
+          scales: {
+            x: { ticks: { color: textColor, maxTicksLimit: 8 }, grid: { color: gridColor } },
+            y: { title: { display: true, text: unit, color: textColor },
+                 ticks: { color: textColor }, grid: { color: gridColor } }
+          }
+        }
+      });
+    }
+
+    const temperatureChart = createChart('temperature-chart', 'Temperature (°C)', tempColor, '°C');
+    const humidityChart = createChart('humidity-chart', 'Humidity (%)', humColor, '%');
+
+    async function refresh() {
+      const status = document.getElementById('status');
+      try {
+        const res = await fetch('/api/latest?limit=' + LIMIT);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const rows = (await res.json()).data;
+        if (!rows.length) {
+          document.getElementById('updated').textContent = 'No data yet';
+          return;
+        }
+
+        const last = rows[rows.length - 1];
+        document.getElementById('temp').textContent = last.temp.toFixed(1);
+        document.getElementById('hum').textContent = last.hum.toFixed(1);
+        document.getElementById('updated').textContent =
+          'Last reading: ' + new Date(last.dt).toLocaleString();
+
+        const labels = rows.map(r => new Date(r.dt).toLocaleTimeString());
+        temperatureChart.data.labels = labels;
+        temperatureChart.data.datasets[0].data = rows.map(r => r.temp);
+        humidityChart.data.labels = labels;
+        humidityChart.data.datasets[0].data = rows.map(r => r.hum);
+        temperatureChart.update('none');
+        humidityChart.update('none');
+
+        status.className = 'ok';
+      } catch (e) {
+        status.className = 'err';
+        document.getElementById('updated').textContent = 'Connection error: ' + e.message;
+      }
+    }
+
+    refresh();
+    setInterval(refresh, REFRESH_MS);
+  </script>
+</body>
+</html>

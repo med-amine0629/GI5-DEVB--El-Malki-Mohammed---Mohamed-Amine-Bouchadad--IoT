@@ -9,6 +9,8 @@ from rest_framework.decorators import api_view
 from rest_framework import generics
 from rest_framework.response import Response
 
+from paho.mqtt import publish
+
 import telebot
 
 bot = telebot.TeleBot(
@@ -35,6 +37,21 @@ def Dlatest(request):
 
     data = DHT11serialize(list(reversed(rows)), many=True).data
     return Response({'data': data})
+
+
+@api_view(['POST'])
+def led(request):
+    state = str(request.data.get('state', '')).upper()
+    if state not in ('ON', 'OFF'):
+        return Response({'error': 'state must be ON or OFF'}, status=400)
+
+    try:
+        publish.single(settings.MQTT_TOPIC_LED, state, qos=1,
+                       hostname=settings.MQTT_HOST, port=settings.MQTT_PORT)
+    except OSError as e:
+        return Response({'error': f'MQTT broker unreachable: {e}'}, status=503)
+
+    return Response({'state': state})
 
 
 class Dhtviews(generics.CreateAPIView):

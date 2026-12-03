@@ -35,6 +35,9 @@
     #status { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #999; margin-right: 6px; }
     #status.ok { background: #2da44e; }
     #status.err { background: #e5484d; }
+    .led { margin-bottom: 16px; display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+    .led button { font: inherit; padding: 8px 18px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--text); cursor: pointer; }
   </style>
 </head>
 <body>
@@ -52,6 +55,14 @@
         <div class="value"><span id="hum">--</span> %</div>
       </div>
     </div>
+
+    <div class="card led">
+      <span class="label">LED</span>
+      <button type="button" data-led="ON">LED ON</button>
+      <button type="button" data-led="OFF">LED OFF</button>
+      <span class="sub" id="led-status" style="margin:0"></span>
+    </div>
+    {% csrf_token %}
 
     <div class="charts">
       <section class="card chart-card">
@@ -133,6 +144,27 @@
         document.getElementById('updated').textContent = 'Connection error: ' + e.message;
       }
     }
+
+    async function sendLed(state) {
+      const out = document.getElementById('led-status');
+      try {
+        const res = await fetch('/api/led', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
+          },
+          body: JSON.stringify({ state: state })
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        out.textContent = 'Command sent: ' + state;
+      } catch (e) {
+        out.textContent = 'Command failed: ' + e.message;
+      }
+    }
+
+    document.querySelectorAll('[data-led]').forEach(
+      b => b.addEventListener('click', () => sendLed(b.dataset.led)));
 
     refresh();
     setInterval(refresh, REFRESH_MS);

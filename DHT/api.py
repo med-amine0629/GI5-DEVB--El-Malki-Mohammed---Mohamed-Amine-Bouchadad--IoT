@@ -1,9 +1,11 @@
+import csv
 
-from .models import Dht11
-from .serializers import DHT11serialize
-
-from django.core.mail import send_mail
 from django.conf import settings
+from django.db.models import Avg, Count, Max, Min
+from django.db.models.functions import TruncHour
+from django.http import HttpResponse
+from django.utils import timezone
+from django.utils.dateparse import parse_date
 
 from rest_framework.decorators import api_view
 from rest_framework import generics
@@ -11,12 +13,11 @@ from rest_framework.response import Response
 
 from paho.mqtt import publish
 
-import telebot
+from .incidents import process_measure
+from .models import Dht11, Incident
+from .serializers import DHT11serialize, IncidentSerializer
 
-bot = telebot.TeleBot(
-    settings.TELEGRAM_TOKEN,
-    threaded=False
-)
+
 @api_view(['GET'])
 def Dlist(request):
     all_data = Dht11.objects.all()
@@ -59,26 +60,59 @@ class Dhtviews(generics.CreateAPIView):
     serializer_class = DHT11serialize
 
     def perform_create(self, serializer):
-        data = serializer.save()
+        measure = serializer.save()
+        process_measure(measure)  # incidents + alertes, ne fait jamais échouer l'API
 
-        temperature = data.temp
 
-        if temperature is not None and temperature > 20:
+@api_view(['GET'])
+def status(request):
+    last = Dht11.objects.exclude(temp__isnull=True).order_by('-dt').first()
+    incident = Incident.objects.filter(end__isnull=True).first()
+    age = (timezone.now() - last.dt).total_seconds() if last else None
+    return Response({
+        'last': DHT11serialize(last).data if last else None,
+        'age_seconds': age,
+        'stale': age is None or age > settings.DATA_MAX_AGE_MINUTES * 60,
+        'incident': IncidentSerializer(incident).data if incident else None,
+    })
 
-            message = f"Alerte ! Temperature = {temperature} °C"
 
-            # Gmail notification
-            send_mail(
-                subject="Alerte Temperature",
-                message=message,
-                from_email=settings.EMAIL_HOST_USER,
-                recipient_list=["aminebouchadad04@gmail.com"],
-                fail_silently=False
-            )
+def day_measures(request):
+    """Mesures du jour demandé (?date=AAAA-MM-JJ, aujourd'hui par défaut). ValueError si date invalide."""
+    raw = request.GET.get('date')
+    day = parse_date(raw) if raw else timezone.localdate()  # parse_date lève ValueError si la date n'existe pas
+    if day is None:
+        raise ValueError(raw)
+    return day, Dht11.objects.filter(dt__date=day, temp__isnull=False).order_by('dt')
 
-            # Telegram notification
 
-            bot.send_message(
-                settings.TELEGRAM_CHAT_ID,
-                message
-            )
+@api_view(['GET'])
+def history(request):
+    try:
+        day, rows = day_measures(request)
+    except ValueError:
+        return Response({'error': 'date invalide, format AAAA-MM-JJ'}, status=400)
+
+    stats = rows.aggregate(
+        count=Count('id'), temp_min=Min('temp'), temp_max=Max('temp'), temp_avg=Avg('temp'),
+        hum_min=Min('hum'), hum_max=Max('hum'), hum_avg=Avg('hum'))
+    hours = (rows.annotate(hour=TruncHour('dt')).order_by().values('hour')
+             .annotate(count=Count('id'), temp_min=Min('temp'), temp_max=Max('temp'),
+                       temp_avg=Avg('temp'), hum_avg=Avg('hum'))
+             .order_by('hour'))
+    return Response({'date': day, 'stats': stats, 'hours': list(hours)})
+
+
+def export_csv(request):
+    try:
+        day, rows = day_measures(request)
+    except ValueError:
+        return HttpResponse('date invalide, format AAAA-MM-JJ', status=400)
+
+    response = HttpResponse(content_type='text/csv; charset=utf-8')
+    response['Content-Disposition'] = f'attachment; filename="mesures_{day}.csv"'
+    writer = csv.writer(response)
+    writer.writerow(['id', 'date_heure', 'temperature_c', 'humidite_pct'])
+    for r in rows.iterator():
+        writer.writerow([r.id, timezone.localtime(r.dt).strftime('%Y-%m-%d %H:%M:%S'), r.temp, r.hum])
+    return response

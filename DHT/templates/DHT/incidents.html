@@ -1,0 +1,35 @@
+{% extends "DHT/base.html" %}
+{% block title %}Incidents - Cold Chain Monitoring{% endblock %}
+{% block head %}<meta http-equiv="refresh" content="15">{% endblock %}
+
+{% block content %}
+<h1>Incidents</h1>
+<p class="sub">Un incident s'ouvre dès qu'une mesure sort de la plage autorisée et se clôture quand la température y revient. Page actualisée toutes les 15 s.</p>
+
+<div class="card table-scroll">
+  <table>
+    <thead>
+      <tr>
+        <th>#</th><th>Début</th><th>Fin</th><th>Durée</th>
+        <th class="num">Compteur</th><th class="num">Temp. max</th><th>État</th><th>Messages</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for i in incidents %}
+      <tr>
+        <td>{{ i.pk }}</td>
+        <td>{{ i.start|date:"d/m/Y H:i:s" }}</td>
+        <td>{% if i.end %}{{ i.end|date:"d/m/Y H:i:s" }}{% else %}-{% endif %}</td>
+        <td>{{ i.duration_display }}</td>
+        <td class="num">{{ i.alert_count }}</td>
+        <td class="num">{{ i.max_temp|floatformat:1 }} °C</td>
+        <td>{% if i.is_open %}<span class="badge bad">En cours</span>{% else %}<span class="badge ok">Clôturé</span>{% endif %}</td>
+        <td><a href="{% url 'incident' i.pk %}">Ouvrir le chat ({{ i.messages }})</a></td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="8" class="sub">Aucun incident enregistré.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

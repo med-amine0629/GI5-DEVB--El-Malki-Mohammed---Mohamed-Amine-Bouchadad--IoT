@@ -6,6 +6,7 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import close_old_connections
 
+from DHT.incidents import process_measure
 from DHT.models import Dht11
 
 
@@ -58,7 +59,8 @@ class Command(BaseCommand):
         try:
             temp, hum = parse_measure(message.payload)
             close_old_connections()
-            Dht11.objects.create(temp=temp, hum=hum)
+            measure = Dht11.objects.create(temp=temp, hum=hum)
+            process_measure(measure)
         except Exception as e:
             self.log(f"Message ignoré ({message.topic}): {e}")
             return

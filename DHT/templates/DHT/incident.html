@@ -1,0 +1,73 @@
+{% extends "DHT/base.html" %}
+{% block title %}Incident #{{ incident.pk }} - Cold Chain Monitoring{% endblock %}
+{% block head %}
+<style>
+  .chat { display: flex; flex-direction: column; gap: 10px; max-height: 480px; overflow-y: auto; }
+  .msg { padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); }
+  .msg.system { border-style: dashed; color: var(--muted); }
+  .msg .meta { font-size: .8rem; color: var(--muted); margin-bottom: 4px; }
+  .error { color: var(--bad); font-weight: 600; }
+  form.reply { display: grid; gap: 10px; margin-top: 16px; }
+  form.reply textarea { min-height: 80px; resize: vertical; }
+</style>
+{% endblock %}
+
+{% block content %}
+<p><a href="{% url 'incidents' %}">← Tous les incidents</a></p>
+<h1>Incident #{{ incident.pk }}
+  {% if incident.is_open %}<span class="badge bad">En cours</span>{% else %}<span class="badge ok">Clôturé</span>{% endif %}
+</h1>
+
+<div class="cards">
+  <div class="card"><div class="label">Début</div><div class="value small">{{ incident.start|date:"d/m H:i" }}</div></div>
+  <div class="card"><div class="label">Fin</div><div class="value small">{% if incident.end %}{{ incident.end|date:"d/m H:i" }}{% else %}-{% endif %}</div></div>
+  <div class="card"><div class="label">Durée</div><div class="value small">{{ incident.duration_display }}</div></div>
+  <div class="card"><div class="label">Compteur d'alertes</div><div class="value small">{{ incident.alert_count }}</div></div>
+  <div class="card"><div class="label">Temp. max / min</div><div class="value small">{{ incident.max_temp|floatformat:1 }} / {{ incident.min_temp|floatformat:1 }} °C</div></div>
+</div>
+
+<section class="card">
+  <h2>Chat de l'incident</h2>
+  <p class="sub">Opérateurs invités :
+    {% for op in invited %}{{ op }}{% if not forloop.last %}, {% endif %}{% empty %}aucun{% endfor %}
+  </p>
+
+  <div class="chat" id="chat">
+    {% for c in comments %}
+    <div class="msg {% if not c.author %}system{% endif %}">
+      <div class="meta">{% if c.author %}{{ c.author }}{% else %}Système{% endif %} · {{ c.created|date:"d/m/Y H:i:s" }}</div>
+      <div>{{ c.text|linebreaksbr }}</div>
+    </div>
+    {% empty %}
+    <p class="sub">Aucun message.</p>
+    {% endfor %}
+  </div>
+
+  {% if invited %}
+  <form method="post" class="reply">
+    {% csrf_token %}
+    {% if error %}<p class="error">{{ error }}</p>{% endif %}
+    <label>Opérateur
+      <select name="author" required>
+        {% for op in invited %}<option value="{{ op.pk }}">{{ op }}</option>{% endfor %}
+      </select>
+    </label>
+    <textarea name="text" id="text" placeholder="Votre commentaire..." required maxlength="2000">{{ text }}</textarea>
+    <button type="submit">Envoyer</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const chat = document.getElementById('chat');
+  chat.scrollTop = chat.scrollHeight;
+
+  // Recharge le chat toutes les 10 s, sauf pendant la saisie d'un message
+  setInterval(() => {
+    const text = document.getElementById('text');
+    if (!text || (!text.value && document.activeElement !== text)) location.reload();
+  }, 10000);
+</script>
+{% endblock %}

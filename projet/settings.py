@@ -107,7 +107,7 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = 'en-us'
 
-TIME_ZONE = 'UTC'
+TIME_ZONE = 'Africa/Casablanca'
 
 USE_I18N = True
 
@@ -127,6 +127,17 @@ MQTT_TOPIC_SENSORS = 'sensors/+/dht11'
 MQTT_TOPIC_LED = 'devices/esp8266-001/cmd/led'
 
 
+# Chaîne du froid
+COLD_CHAIN_MIN_TEMP = 2.0
+COLD_CHAIN_MAX_TEMP = 8.0
+# compteur d'alertes -> niveau de l'opérateur invité
+ESCALATION_THRESHOLDS = {1: 1, 4: 2, 7: 3}
+# au-delà, les données sont considérées en retard (traçabilité)
+DATA_MAX_AGE_MINUTES = 20
+# URL publique du site, pour les liens dans les messages Telegram
+SITE_URL = os.environ.get('SITE_URL', '').rstrip('/')
+
+
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
@@ -137,8 +148,9 @@ EMAIL_HOST = "smtp.gmail.com"
 EMAIL_PORT = 587
 EMAIL_USE_TLS = True
 EMAIL_HOST_USER = "aminebouchadad04@gmail.com"
-EMAIL_HOST_PASSWORD = "qrzn xdmr hprg ysop"
+EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
+EMAIL_TIMEOUT = 10
 
 # Telegram
-TELEGRAM_TOKEN = "9117654182:AAFfMDqNfSirx9NldJouAgDNNaVMXxHCgzg"
-TELEGRAM_CHAT_ID = "6846813893"
+TELEGRAM_TOKEN = os.environ.get('TELEGRAM_TOKEN', '')
+TELEGRAM_CHAT_ID = os.environ.get('TELEGRAM_CHAT_ID', '')

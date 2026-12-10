@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Cold Chain Monitoring{% endblock %}</title>
+  <style>
+    :root {
+      --bg: #f4f6f8; --card: #ffffff; --text: #1f2933; --muted: #6b7785;
+      --temp: #e5484d; --hum: #2f80ed; --border: #e2e6ea;
+      --ok: #2da44e; --bad: #e5484d; --ok-bg: #e9f7ee; --bad-bg: #fdecec;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #12161b; --card: #1b2128; --text: #e8ecf0; --muted: #94a0ad;
+        --border: #2a323b; --ok-bg: #16281d; --bad-bg: #2e1819;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 24px 16px; background: var(--bg); color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    .wrap { max-width: 1200px; margin: 0 auto; }
+    nav { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-bottom: 20px; }
+    nav strong { font-size: 1.2rem; margin-right: auto; }
+    nav a { color: var(--text); text-decoration: none; padding: 6px 12px; border-radius: 8px; }
+    nav a.active, nav a:hover { background: var(--card); border: 1px solid var(--border); }
+    h1 { font-size: 1.4rem; margin: 0 0 4px; }
+    h2 { font-size: 1rem; margin: 0 0 12px; }
+    a { color: var(--hum); }
+    .sub { color: var(--muted); font-size: .9rem; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 16px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+    .cards .card { margin-bottom: 0; }
+    .card.ok { background: var(--ok-bg); border-color: var(--ok); }
+    .card.bad { background: var(--bad-bg); border-color: var(--bad); }
+    .label { color: var(--muted); font-size: .85rem; text-transform: uppercase; letter-spacing: .05em; }
+    .value { font-size: 3rem; font-weight: 700; margin-top: 6px; }
+    .value.small { font-size: 1.8rem; }
+    .row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 12px 0; }
+    button, .button, input, select, textarea {
+      font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--text);
+    }
+    button, .button { cursor: pointer; text-decoration: none; }
+    .badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: .8rem; font-weight: 600; }
+    .badge.ok { background: var(--ok-bg); color: var(--ok); border: 1px solid var(--ok); }
+    .badge.bad { background: var(--bad-bg); color: var(--bad); border: 1px solid var(--bad); }
+    .table-scroll { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    th { color: var(--muted); font-weight: 600; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    tr.out td { color: var(--bad); font-weight: 600; }
+  </style>
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <div class="wrap">
+    <nav>
+      <strong>Cold Chain Monitoring</strong>
+      <a href="{% url 'dashboard' %}" class="{% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">Dashboard</a>
+      <a href="{% url 'incidents' %}" class="{% if request.resolver_match.url_name != 'dashboard' %}active{% endif %}">Incidents</a>
+    </nav>
+    {% block content %}{% endblock %}
+  </div>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

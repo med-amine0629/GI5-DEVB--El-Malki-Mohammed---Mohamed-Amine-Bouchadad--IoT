@@ -1,173 +1,279 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>DHT11 Dashboard</title>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-  <style>
-    :root {
-      --bg: #f4f6f8; --card: #ffffff; --text: #1f2933; --muted: #6b7785;
-      --temp: #e5484d; --hum: #2f80ed; --border: #e2e6ea;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #12161b; --card: #1b2128; --text: #e8ecf0; --muted: #94a0ad;
-        --border: #2a323b;
-      }
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0; padding: 24px; background: var(--bg); color: var(--text);
-      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    }
-    .wrap { max-width: 1200px; margin: 0 auto; }
-    h1 { font-size: 1.4rem; margin: 0 0 4px; }
-    .sub { color: var(--muted); font-size: .9rem; margin-bottom: 20px; }
-    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 16px; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
-    .label { color: var(--muted); font-size: .85rem; text-transform: uppercase; letter-spacing: .05em; }
-    .value { font-size: 3rem; font-weight: 700; margin-top: 6px; }
-    .temp .value { color: var(--temp); }
-    .hum .value { color: var(--hum); }
-    .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 16px; }
-    .chart-card { height: 380px; }
-    #status { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #999; margin-right: 6px; }
-    #status.ok { background: #2da44e; }
-    #status.err { background: #e5484d; }
-    .led { margin-bottom: 16px; display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
-    .led button { font: inherit; padding: 8px 18px; border-radius: 8px; border: 1px solid var(--border);
-      background: var(--bg); color: var(--text); cursor: pointer; }
-  </style>
-</head>
-<body>
-  <div class="wrap">
-    <h1>DHT11 Sensor Dashboard</h1>
-    <div class="sub"><span id="status"></span><span id="updated">Waiting for data...</span></div>
+{% extends "DHT/base.html" %}
+{% block title %}Dashboard - Cold Chain Monitoring{% endblock %}
+{% block head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  .temp .value { color: var(--temp); }
+  .hum .value { color: var(--hum); }
+  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 16px; margin-bottom: 16px; }
+  .charts .card { margin-bottom: 0; }
+  .chart-card { height: 380px; }
+  #status { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #999; margin-right: 6px; }
+  #status.ok { background: var(--ok); }
+  #status.err { background: var(--bad); }
+  #inc-link { display: none; margin-top: 8px; }
+</style>
+{% endblock %}
 
-    <div class="cards">
-      <div class="card temp">
-        <div class="label">Temperature</div>
-        <div class="value"><span id="temp">--</span> °C</div>
-      </div>
-      <div class="card hum">
-        <div class="label">Humidity</div>
-        <div class="value"><span id="hum">--</span> %</div>
-      </div>
-    </div>
+{% block content %}
+{{ config|json_script:"config" }}
+{% csrf_token %}
 
-    <div class="card led">
-      <span class="label">LED</span>
-      <button type="button" data-led="ON">LED ON</button>
-      <button type="button" data-led="OFF">LED OFF</button>
-      <span class="sub" id="led-status" style="margin:0"></span>
-    </div>
-    {% csrf_token %}
+<div class="row" style="margin-top:0">
+  <span class="sub"><span id="status"></span><span id="updated">En attente de données...</span></span>
+  <span id="age-badge" class="badge"></span>
+</div>
 
-    <div class="charts">
-      <section class="card chart-card">
-        <div class="label">Temperature history</div>
-        <canvas id="temperature-chart" aria-label="Temperature history chart"></canvas>
-      </section>
-      <section class="card chart-card">
-        <div class="label">Humidity history</div>
-        <canvas id="humidity-chart" aria-label="Humidity history chart"></canvas>
-      </section>
-    </div>
+<div class="cards">
+  <div class="card temp">
+    <div class="label">Température</div>
+    <div class="value"><span id="temp">--</span> °C</div>
+    <div class="sub">Plage autorisée : {{ config.min_temp }} à {{ config.max_temp }} °C</div>
   </div>
+  <div class="card hum">
+    <div class="label">Humidité</div>
+    <div class="value"><span id="hum">--</span> %</div>
+  </div>
+  <div class="card" id="incident-card">
+    <div class="label">Incident</div>
+    <div class="value small" id="inc-state">--</div>
+    <div class="sub" id="inc-detail"></div>
+    <a id="inc-link" href="#">Ouvrir le chat de l'incident →</a>
+  </div>
+</div>
 
-  <script>
-    const LIMIT = 60;          // number of points on the graph
-    const REFRESH_MS = 1000;   // refresh interval
+<div class="charts">
+  <section class="card chart-card">
+    <div class="label">Historique température</div>
+    <canvas id="temperature-chart" aria-label="Graphique de température"></canvas>
+  </section>
+  <section class="card chart-card">
+    <div class="label">Historique humidité</div>
+    <canvas id="humidity-chart" aria-label="Graphique d'humidité"></canvas>
+  </section>
+</div>
 
-    const css = getComputedStyle(document.documentElement);
-    const tempColor = css.getPropertyValue('--temp').trim();
-    const humColor = css.getPropertyValue('--hum').trim();
-    const gridColor = css.getPropertyValue('--border').trim();
-    const textColor = css.getPropertyValue('--muted').trim();
+<section class="card">
+  <h2>Historique journalier</h2>
+  <div class="row">
+    <input type="date" id="day" aria-label="Jour">
+    <button type="button" id="load-day">Afficher</button>
+    <a class="button" id="csv" href="#">Télécharger CSV</a>
+  </div>
+  <p class="sub" id="day-stats"></p>
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr><th>Heure</th><th class="num">Mesures</th><th class="num">Temp. min</th><th class="num">Temp. max</th>
+            <th class="num">Temp. moy.</th><th class="num">Hum. moy.</th></tr>
+      </thead>
+      <tbody id="day-rows"></tbody>
+    </table>
+  </div>
+</section>
 
-    function createChart(canvasId, label, color, unit) {
-      return new Chart(document.getElementById(canvasId), {
-        type: 'line',
-        data: {
-          labels: [],
-          datasets: [
-            { label: label, data: [], borderColor: color, backgroundColor: color,
-              tension: 0.3, pointRadius: 2 }
-          ]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          interaction: { mode: 'index', intersect: false },
-          plugins: { legend: { labels: { color: textColor } } },
-          scales: {
-            x: { ticks: { color: textColor, maxTicksLimit: 8 }, grid: { color: gridColor } },
-            y: { title: { display: true, text: unit, color: textColor },
-                 ticks: { color: textColor }, grid: { color: gridColor } }
-          }
+<section class="card">
+  <h2>LED (MQTT)</h2>
+  <div class="row">
+    <button type="button" data-led="ON">LED ON</button>
+    <button type="button" data-led="OFF">LED OFF</button>
+    <span class="sub" id="led-status"></span>
+  </div>
+</section>
+
+<section class="card">
+  <h2>Tests</h2>
+  <p class="sub">Envoie une mesure à <code>/api/post</code> comme le capteur. Elle est enregistrée et traitée comme une vraie mesure (incidents et alertes compris).</p>
+  <form id="test-form" class="row">
+    <label>Température <input type="number" step="0.1" id="t-temp" value="5" required></label>
+    <label>Humidité <input type="number" step="0.1" id="t-hum" value="50" required></label>
+    <button type="submit">Envoyer</button>
+  </form>
+  <div class="row">
+    <button type="button" data-test-temp="5">Simuler 5 °C (normal)</button>
+    <button type="button" data-test-temp="10">Simuler 10 °C (alerte)</button>
+    <button type="button" data-test-temp="0">Simuler 0 °C (alerte)</button>
+  </div>
+  <p class="sub" id="test-result"></p>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const cfg = JSON.parse(document.getElementById('config').textContent);
+  const LIMIT = 60;          // points sur les graphiques
+  const REFRESH_MS = 3000;   // intervalle de rafraîchissement
+
+  const $ = id => document.getElementById(id);
+  const csrf = () => document.querySelector('[name=csrfmiddlewaretoken]').value;
+  const fmt = v => (v === null || v === undefined) ? '--' : Number(v).toFixed(1);
+
+  function fmtDuration(sec) {
+    sec = Math.max(0, Math.round(sec));
+    const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+    if (h) return h + ' h ' + m + ' min';
+    if (m) return m + ' min ' + s + ' s';
+    return s + ' s';
+  }
+
+  async function getJson(url) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return res.json();
+  }
+
+  async function postJson(url, body) {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf() },
+      body: JSON.stringify(body)
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return res.json();
+  }
+
+  /* ---------- Graphiques ---------- */
+  const css = getComputedStyle(document.documentElement);
+  const color = name => css.getPropertyValue(name).trim();
+
+  function createChart(canvasId, label, lineColor, unit) {
+    return new Chart($(canvasId), {
+      type: 'line',
+      data: { labels: [], datasets: [{ label, data: [], borderColor: lineColor, backgroundColor: lineColor, tension: 0.3, pointRadius: 2 }] },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: { legend: { labels: { color: color('--muted') } } },
+        scales: {
+          x: { ticks: { color: color('--muted'), maxTicksLimit: 8 }, grid: { color: color('--border') } },
+          y: { title: { display: true, text: unit, color: color('--muted') },
+               ticks: { color: color('--muted') }, grid: { color: color('--border') } }
         }
-      });
-    }
-
-    const temperatureChart = createChart('temperature-chart', 'Temperature (°C)', tempColor, '°C');
-    const humidityChart = createChart('humidity-chart', 'Humidity (%)', humColor, '%');
-
-    async function refresh() {
-      const status = document.getElementById('status');
-      try {
-        const res = await fetch('/api/latest?limit=' + LIMIT);
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const rows = (await res.json()).data;
-        if (!rows.length) {
-          document.getElementById('updated').textContent = 'No data yet';
-          return;
-        }
-
-        const last = rows[rows.length - 1];
-        document.getElementById('temp').textContent = last.temp.toFixed(1);
-        document.getElementById('hum').textContent = last.hum.toFixed(1);
-        document.getElementById('updated').textContent =
-          'Last reading: ' + new Date(last.dt).toLocaleString();
-
-        const labels = rows.map(r => new Date(r.dt).toLocaleTimeString());
-        temperatureChart.data.labels = labels;
-        temperatureChart.data.datasets[0].data = rows.map(r => r.temp);
-        humidityChart.data.labels = labels;
-        humidityChart.data.datasets[0].data = rows.map(r => r.hum);
-        temperatureChart.update('none');
-        humidityChart.update('none');
-
-        status.className = 'ok';
-      } catch (e) {
-        status.className = 'err';
-        document.getElementById('updated').textContent = 'Connection error: ' + e.message;
       }
-    }
+    });
+  }
 
-    async function sendLed(state) {
-      const out = document.getElementById('led-status');
-      try {
-        const res = await fetch('/api/led', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
-          },
-          body: JSON.stringify({ state: state })
+  const charts = window.Chart ? {
+    temp: createChart('temperature-chart', 'Température (°C)', color('--temp'), '°C'),
+    hum: createChart('humidity-chart', 'Humidité (%)', color('--hum'), '%')
+  } : null;
+
+  function renderCharts(rows) {
+    if (!charts) return;
+    const labels = rows.map(r => new Date(r.dt).toLocaleTimeString());
+    charts.temp.data.labels = labels;
+    charts.temp.data.datasets[0].data = rows.map(r => r.temp);
+    charts.hum.data.labels = labels;
+    charts.hum.data.datasets[0].data = rows.map(r => r.hum);
+    charts.temp.update('none');
+    charts.hum.update('none');
+  }
+
+  /* ---------- Statut et incident ---------- */
+  function renderStatus(st) {
+    if (st.last) {
+      $('temp').textContent = fmt(st.last.temp);
+      $('hum').textContent = fmt(st.last.hum);
+      $('updated').textContent = 'Dernière mesure : ' + new Date(st.last.dt).toLocaleString()
+        + ' (il y a ' + fmtDuration(st.age_seconds) + ')';
+    } else {
+      $('updated').textContent = 'Aucune donnée';
+    }
+    $('age-badge').textContent = st.stale ? 'Données en retard (plus de ' + cfg.max_age_minutes + ' min)' : 'Données à jour';
+    $('age-badge').className = 'badge ' + (st.stale ? 'bad' : 'ok');
+
+    const inc = st.incident;
+    if (inc) {
+      $('incident-card').className = 'card bad';
+      $('inc-state').textContent = 'EN INCIDENT';
+      $('inc-detail').textContent = "Compteur d'alertes : " + inc.alert_count + ' · Temp. max : ' + fmt(inc.max_temp)
+        + ' °C · depuis ' + fmtDuration(inc.duration_seconds);
+      $('inc-link').href = '/incidents/' + inc.id + '/';
+      $('inc-link').style.display = 'inline-block';
+    } else {
+      $('incident-card').className = 'card ok';
+      $('inc-state').textContent = 'OK';
+      $('inc-detail').textContent = "Compteur d'alertes : 0 · température entre " + cfg.min_temp + ' et ' + cfg.max_temp + ' °C';
+      $('inc-link').style.display = 'none';
+    }
+  }
+
+  async function refresh() {
+    try {
+      const [st, latest] = await Promise.all([getJson('/api/status'), getJson('/api/latest?limit=' + LIMIT)]);
+      renderStatus(st);
+      renderCharts(latest.data);
+      $('status').className = 'ok';
+    } catch (e) {
+      $('status').className = 'err';
+      $('updated').textContent = 'Erreur de connexion : ' + e.message;
+    }
+  }
+
+  /* ---------- Historique journalier ---------- */
+  async function loadDay() {
+    const day = $('day').value;
+    $('csv').href = '/api/export.csv?date=' + day;
+    const tbody = $('day-rows');
+    try {
+      const h = await getJson('/api/history?date=' + day);
+      const s = h.stats;
+      $('day-stats').textContent = s.count
+        ? s.count + ' mesures · Temp. min ' + fmt(s.temp_min) + ' / max ' + fmt(s.temp_max) + ' / moy. ' + fmt(s.temp_avg)
+          + ' °C · Hum. moy. ' + fmt(s.hum_avg) + ' %'
+        : 'Aucune mesure ce jour-là.';
+      tbody.replaceChildren(...h.hours.map(r => {
+        const tr = document.createElement('tr');
+        if (r.temp_max > cfg.max_temp || r.temp_min < cfg.min_temp) tr.className = 'out';
+        const hour = new Date(r.hour).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        [hour, r.count, fmt(r.temp_min), fmt(r.temp_max), fmt(r.temp_avg), fmt(r.hum_avg)].forEach((v, i) => {
+          const td = document.createElement('td');
+          td.textContent = v;
+          if (i) td.className = 'num';
+          tr.appendChild(td);
         });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        out.textContent = 'Command sent: ' + state;
-      } catch (e) {
-        out.textContent = 'Command failed: ' + e.message;
-      }
+        return tr;
+      }));
+    } catch (e) {
+      tbody.replaceChildren();
+      $('day-stats').textContent = 'Erreur : ' + e.message;
     }
+  }
 
-    document.querySelectorAll('[data-led]').forEach(
-      b => b.addEventListener('click', () => sendLed(b.dataset.led)));
+  $('day').value = new Date().toLocaleDateString('en-CA');  // AAAA-MM-JJ
+  $('load-day').addEventListener('click', loadDay);
+  $('day').addEventListener('change', loadDay);
 
-    refresh();
-    setInterval(refresh, REFRESH_MS);
-  </script>
-</body>
-</html>
+  /* ---------- LED ---------- */
+  document.querySelectorAll('[data-led]').forEach(b => b.addEventListener('click', async () => {
+    try {
+      await postJson('/api/led', { state: b.dataset.led });
+      $('led-status').textContent = 'Commande envoyée : ' + b.dataset.led;
+    } catch (e) {
+      $('led-status').textContent = 'Échec de la commande : ' + e.message;
+    }
+  }));
+
+  /* ---------- Tests ---------- */
+  async function sendTest(temp, hum) {
+    try {
+      await postJson('/api/post', { temp, hum });
+      $('test-result').textContent = 'Mesure de test envoyée : ' + temp + ' °C, ' + hum + ' %';
+      refresh();
+    } catch (e) {
+      $('test-result').textContent = "Échec de l'envoi : " + e.message;
+    }
+  }
+
+  $('test-form').addEventListener('submit', e => {
+    e.preventDefault();
+    sendTest(parseFloat($('t-temp').value), parseFloat($('t-hum').value));
+  });
+  document.querySelectorAll('[data-test-temp]').forEach(b => b.addEventListener('click',
+    () => sendTest(parseFloat(b.dataset.testTemp), parseFloat($('t-hum').value) || 50)));
+
+  refresh();
+  loadDay();
+  setInterval(refresh, REFRESH_MS);
+</script>
+{% endblock %}

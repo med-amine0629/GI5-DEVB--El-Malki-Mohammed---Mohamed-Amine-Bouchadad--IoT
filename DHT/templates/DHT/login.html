@@ -1,0 +1,14 @@
+{% extends "DHT/base.html" %}
+{% block title %}Connexion - Cold Chain Monitoring{% endblock %}
+
+{% block content %}
+<div class="card login">
+  <h1>Connexion Cold Chain</h1>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <input type="hidden" name="next" value="{{ next }}">
+    <button type="submit">Connexion</button>
+  </form>
+</div>
+{% endblock %}

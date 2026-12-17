@@ -127,6 +127,12 @@ MQTT_TOPIC_SENSORS = 'sensors/+/dht11'
 MQTT_TOPIC_LED = 'devices/esp8266-001/cmd/led'
 
 
+# Connexion
+LOGIN_URL = "login"
+LOGIN_REDIRECT_URL = "dashboard"
+LOGOUT_REDIRECT_URL = "login"
+
+
 # Chaîne du froid
 COLD_CHAIN_MIN_TEMP = 2.0
 COLD_CHAIN_MAX_TEMP = 8.0

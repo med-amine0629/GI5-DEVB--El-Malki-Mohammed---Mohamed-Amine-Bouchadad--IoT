@@ -13,8 +13,8 @@ class IncidentSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Incident
-        fields = ['id', 'start', 'end', 'alert_count', 'max_temp', 'min_temp', 'level',
-                  'is_open', 'duration_seconds']
+        fields = ['id', 'debut', 'fin', 'en_cours', 'alert_count', 'temperature_max', 'temperature_min',
+                  'level', 'is_open', 'duration_seconds']
 
     def get_duration_seconds(self, obj):
         return int(obj.duration.total_seconds())

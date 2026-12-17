@@ -2,12 +2,7 @@ from django.contrib import admin
 from DHT import models
 
 # Register your models here.
-admin.site.register(models.Dht11)
-
-
-@admin.register(models.Operator)
-class OperatorAdmin(admin.ModelAdmin):
-    list_display = ('level', 'name', 'telegram_username')
+admin.site.register([models.Dht11, models.Operateur])
 
 
 class CommentInline(admin.TabularInline):
@@ -17,5 +12,5 @@ class CommentInline(admin.TabularInline):
 
 @admin.register(models.Incident)
 class IncidentAdmin(admin.ModelAdmin):
-    list_display = ('id', 'start', 'end', 'alert_count', 'max_temp', 'level')
+    list_display = ('id', 'debut', 'fin', 'en_cours', 'alert_count', 'temperature_max', 'ack1', 'ack2', 'ack3')
     inlines = [CommentInline]

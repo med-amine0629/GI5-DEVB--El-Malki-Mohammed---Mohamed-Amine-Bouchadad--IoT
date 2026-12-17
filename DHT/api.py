@@ -1,24 +1,28 @@
 import csv
 
 from django.conf import settings
+from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.db.models import Avg, Count, Max, Min
 from django.db.models.functions import TruncHour
 from django.http import HttpResponse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 
-from rest_framework.decorators import api_view
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import IsAuthenticated
 from rest_framework import generics
 from rest_framework.response import Response
 
 from paho.mqtt import publish
 
-from .incidents import process_measure
+from .services import traiter_mesure
 from .models import Dht11, Incident
 from .serializers import DHT11serialize, IncidentSerializer
 
 
 @api_view(['GET'])
+@permission_classes([IsAuthenticated])
 def Dlist(request):
     all_data = Dht11.objects.all()
     data = DHT11serialize(all_data, many=True).data
@@ -26,6 +30,7 @@ def Dlist(request):
 
 
 @api_view(['GET'])
+@permission_classes([IsAuthenticated])
 def Dlatest(request):
     try:
         limit = min(int(request.GET.get('limit', 50)), 500)
@@ -41,6 +46,7 @@ def Dlatest(request):
 
 
 @api_view(['POST'])
+@permission_classes([IsAuthenticated])
 def led(request):
     state = str(request.data.get('state', '')).upper()
     if state not in ('ON', 'OFF'):
@@ -59,15 +65,18 @@ class Dhtviews(generics.CreateAPIView):
     queryset = Dht11.objects.all()
     serializer_class = DHT11serialize
 
+    # /api/post reste public : c'est la route du capteur (à sécuriser avant tout déploiement)
+    @transaction.atomic
     def perform_create(self, serializer):
-        measure = serializer.save()
-        process_measure(measure)  # incidents + alertes, ne fait jamais échouer l'API
+        mesure = serializer.save()
+        traiter_mesure(mesure)  # incidents + alertes, ne fait jamais échouer l'API
 
 
 @api_view(['GET'])
+@permission_classes([IsAuthenticated])
 def status(request):
     last = Dht11.objects.exclude(temp__isnull=True).order_by('-dt').first()
-    incident = Incident.objects.filter(end__isnull=True).first()
+    incident = Incident.objects.filter(en_cours=True).first()
     age = (timezone.now() - last.dt).total_seconds() if last else None
     return Response({
         'last': DHT11serialize(last).data if last else None,
@@ -87,6 +96,7 @@ def day_measures(request):
 
 
 @api_view(['GET'])
+@permission_classes([IsAuthenticated])
 def history(request):
     try:
         day, rows = day_measures(request)
@@ -103,6 +113,7 @@ def history(request):
     return Response({'date': day, 'stats': stats, 'hours': list(hours)})
 
 
+@login_required
 def export_csv(request):
     try:
         day, rows = day_measures(request)

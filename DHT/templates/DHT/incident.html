@@ -15,27 +15,55 @@
 {% block content %}
 <p><a href="{% url 'incidents' %}">← Tous les incidents</a></p>
 <h1>Incident #{{ incident.pk }}
-  {% if incident.is_open %}<span class="badge bad">En cours</span>{% else %}<span class="badge ok">Clôturé</span>{% endif %}
+  {% if incident.en_cours %}<span class="badge bad">En cours</span>{% else %}<span class="badge ok">Clôturé</span>{% endif %}
 </h1>
 
 <div class="cards">
-  <div class="card"><div class="label">Début</div><div class="value small">{{ incident.start|date:"d/m H:i" }}</div></div>
-  <div class="card"><div class="label">Fin</div><div class="value small">{% if incident.end %}{{ incident.end|date:"d/m H:i" }}{% else %}-{% endif %}</div></div>
+  <div class="card"><div class="label">Début</div><div class="value small">{{ incident.debut|date:"d/m H:i" }}</div></div>
+  <div class="card"><div class="label">Fin</div><div class="value small">{{ incident.fin|date:"d/m H:i"|default:"-" }}</div></div>
   <div class="card"><div class="label">Durée</div><div class="value small">{{ incident.duration_display }}</div></div>
   <div class="card"><div class="label">Compteur d'alertes</div><div class="value small">{{ incident.alert_count }}</div></div>
-  <div class="card"><div class="label">Temp. max / min</div><div class="value small">{{ incident.max_temp|floatformat:1 }} / {{ incident.min_temp|floatformat:1 }} °C</div></div>
+  <div class="card"><div class="label">Temp. max / min</div><div class="value small">{{ incident.temperature_max|floatformat:1 }} / {{ incident.temperature_min|floatformat:1 }} °C</div></div>
 </div>
+
+<section class="card">
+  <h2>Acquittements</h2>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>Rôle</th><th>ACK</th><th>Message</th></tr></thead>
+      <tbody>
+        {% for a in acquittements %}
+        <tr>
+          <td>{{ a.role }}{% if a.moi %} (vous){% endif %}</td>
+          <td>{% if a.fait %}<span class="badge ok">Oui</span>{% else %}<span class="badge bad">Non</span>{% endif %}</td>
+          <td style="white-space: normal">{{ a.message|default:"-" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if deja_acquitte %}
+  <p class="sub">Vous avez déjà acquitté cet incident.</p>
+  {% else %}
+  <form method="post" action="{% url 'ack' incident.pk %}" class="reply">
+    {% csrf_token %}
+    <textarea name="message" placeholder="Votre message" maxlength="2000"></textarea>
+    <button type="submit">Acquitter</button>
+  </form>
+  {% endif %}
+</section>
 
 <section class="card">
   <h2>Chat de l'incident</h2>
   <p class="sub">Opérateurs invités :
-    {% for op in invited %}{{ op }}{% if not forloop.last %}, {% endif %}{% empty %}aucun{% endfor %}
+    {% for op in invites %}{{ op.get_role_display }} ({{ op }}){% if not forloop.last %}, {% endif %}{% empty %}aucun{% endfor %}
   </p>
 
   <div class="chat" id="chat">
     {% for c in comments %}
     <div class="msg {% if not c.author %}system{% endif %}">
-      <div class="meta">{% if c.author %}{{ c.author }}{% else %}Système{% endif %} · {{ c.created|date:"d/m/Y H:i:s" }}</div>
+      <div class="meta">{% if c.author %}{{ c.author.get_role_display }} ({{ c.author }}){% else %}Système{% endif %} · {{ c.created|date:"d/m/Y H:i:s" }}</div>
       <div>{{ c.text|linebreaksbr }}</div>
     </div>
     {% empty %}
@@ -43,18 +71,15 @@
     {% endfor %}
   </div>
 
-  {% if invited %}
+  {% if peut_commenter %}
   <form method="post" class="reply">
     {% csrf_token %}
     {% if error %}<p class="error">{{ error }}</p>{% endif %}
-    <label>Opérateur
-      <select name="author" required>
-        {% for op in invited %}<option value="{{ op.pk }}">{{ op }}</option>{% endfor %}
-      </select>
-    </label>
     <textarea name="text" id="text" placeholder="Votre commentaire..." required maxlength="2000">{{ text }}</textarea>
     <button type="submit">Envoyer</button>
   </form>
+  {% else %}
+  <p class="sub">{{ error|default:"Vous serez invité à commenter quand l'escalade atteindra votre niveau." }}</p>
   {% endif %}
 </section>
 {% endblock %}

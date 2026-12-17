@@ -26,6 +26,11 @@
     nav strong { font-size: 1.2rem; margin-right: auto; }
     nav a { color: var(--text); text-decoration: none; padding: 6px 12px; border-radius: 8px; }
     nav a.active, nav a:hover { background: var(--card); border: 1px solid var(--border); }
+    nav form { margin: 0; }
+    .who { color: var(--muted); font-size: .9rem; }
+    .login { max-width: 360px; margin: 60px auto; }
+    .login p { display: grid; gap: 6px; }
+    .errorlist { color: var(--bad); list-style: none; padding: 0; margin: 4px 0; }
     h1 { font-size: 1.4rem; margin: 0 0 4px; }
     h2 { font-size: 1rem; margin: 0 0 12px; }
     a { color: var(--hum); }
@@ -60,8 +65,12 @@
   <div class="wrap">
     <nav>
       <strong>Cold Chain Monitoring</strong>
+      {% if user.is_authenticated %}
       <a href="{% url 'dashboard' %}" class="{% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">Dashboard</a>
       <a href="{% url 'incidents' %}" class="{% if request.resolver_match.url_name != 'dashboard' %}active{% endif %}">Incidents</a>
+      <span class="who">Bonjour {{ user.first_name|default:user.username }}{% if user.operateur %} · {{ user.operateur.get_role_display }}{% endif %}</span>
+      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">Déconnexion</button></form>
+      {% endif %}
     </nav>
     {% block content %}{% endblock %}
   </div>

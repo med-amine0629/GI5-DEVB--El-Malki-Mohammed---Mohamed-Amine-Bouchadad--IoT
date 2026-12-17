@@ -186,7 +186,7 @@
     if (inc) {
       $('incident-card').className = 'card bad';
       $('inc-state').textContent = 'EN INCIDENT';
-      $('inc-detail').textContent = "Compteur d'alertes : " + inc.alert_count + ' · Temp. max : ' + fmt(inc.max_temp)
+      $('inc-detail').textContent = "Compteur d'alertes : " + inc.alert_count + ' · Temp. max : ' + fmt(inc.temperature_max)
         + ' °C · depuis ' + fmtDuration(inc.duration_seconds);
       $('inc-link').href = '/incidents/' + inc.id + '/';
       $('inc-link').style.display = 'inline-block';

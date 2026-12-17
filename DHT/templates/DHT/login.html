@@ -1,14 +1,53 @@
 {% extends "DHT/base.html" %}
-{% block title %}Connexion - Cold Chain Monitoring{% endblock %}
+{% block title %}Connexion - Cold Chain{% endblock %}
+{% block page_class %}login-page{% endblock %}
+{% block head %}
+<style>
+  body { min-height: 100vh; display: grid; }
+  .login-page { max-width: none; width: 100%; padding: 0; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); }
+  .intro {
+    background: var(--petrol); color: var(--on-petrol); padding: 56px clamp(28px, 6vw, 80px);
+    display: flex; flex-direction: column; justify-content: space-between; gap: 40px;
+  }
+  .intro .range { font-size: clamp(5.5rem, 17vw, 13rem); font-weight: 800; font-stretch: 75%; line-height: .85; letter-spacing: -.03em; }
+  .intro .range span { font-size: .3em; font-weight: 500; font-stretch: 90%; letter-spacing: 0; color: var(--on-petrol-soft); margin-left: .12em; }
+  .intro p { max-width: 36ch; color: var(--on-petrol-soft); font-size: 1.1rem; }
+  .intro strong { color: var(--on-petrol); display: block; font-size: 1.4rem; margin-bottom: 8px; font-stretch: 90%; }
+  .form-side { display: grid; align-content: center; justify-items: start; padding: 56px clamp(28px, 6vw, 80px); background: var(--paper); }
+  .form-side form { display: grid; gap: 18px; width: min(100%, 360px); }
+  .form-side h1 { margin-bottom: 22px; }
+  .form-side .btn { width: 100%; min-height: 46px; }
+  .form-side input { width: 100%; }
+  .error { color: var(--alert-ink); background: var(--alert-bg); padding: 10px 14px; border-radius: 8px; font-weight: 600; }
+  @media (max-width: 800px) {
+    .login-page { grid-template-columns: 1fr; }
+    .intro { padding-block: 32px; gap: 20px; }
+    .intro .range { font-size: 5.5rem; }
+  }
+</style>
+{% endblock %}
 
 {% block content %}
-<div class="card login">
-  <h1>Connexion Cold Chain</h1>
+<section class="intro" aria-label="Présentation">
+  <div class="range" aria-hidden="true">2–8<span>°C</span></div>
+  <p><strong>Un réfrigérateur, trois rôles.</strong>Suivez la température en direct et acquittez les incidents quand la plage est dépassée.</p>
+</section>
+
+<section class="form-side">
+  <h1>Connexion</h1>
   <form method="post">
     {% csrf_token %}
-    {{ form.as_p }}
+    {% if form.errors %}<p class="error" role="alert">Nom d'utilisateur ou mot de passe incorrect. Vérifiez les deux champs.</p>{% endif %}
+    <div class="field">
+      <label for="{{ form.username.id_for_label }}">Nom d'utilisateur</label>
+      {{ form.username }}
+    </div>
+    <div class="field">
+      <label for="{{ form.password.id_for_label }}">Mot de passe</label>
+      {{ form.password }}
+    </div>
     <input type="hidden" name="next" value="{{ next }}">
-    <button type="submit">Connexion</button>
+    <button type="submit" class="btn btn-primary">Se connecter</button>
   </form>
-</div>
+</section>
 {% endblock %}

@@ -1,43 +1,58 @@
 {% extends "DHT/base.html" %}
-{% block title %}Incidents - Cold Chain Monitoring{% endblock %}
-{% block head %}<meta http-equiv="refresh" content="15">{% endblock %}
+{% block title %}Incidents - Cold Chain{% endblock %}
+{% block head %}
+<meta http-equiv="refresh" content="15">
+<style>
+  .lead { margin: 6px 0 24px; max-width: 60ch; }
+  .lead strong { font-weight: 700; }
+  .lead .open { color: var(--alert-ink); }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 14px 4px 0; color: var(--ink-soft); font-size: 13px; }
+  .legend span { display: inline-flex; align-items: center; gap: 8px; }
+  .legend .dot { width: 18px; height: 18px; border-width: 2px; font-size: 0; }
+  .range { font-variant-numeric: tabular-nums; }
+  .empty { padding: 28px 14px; color: var(--ink-soft); white-space: normal; }
+</style>
+{% endblock %}
 
 {% block content %}
-<h1>Incidents Cold Chain</h1>
-<p class="sub">{{ profil.get_role_display }} · Un incident s'ouvre dès qu'une mesure sort de la plage autorisée et se clôture quand la température y revient. Page actualisée toutes les 15 s.</p>
+<h1>Incidents</h1>
+<p class="lead sub">
+  {% if ouverts %}<strong class="open">{{ ouverts }} incident{{ ouverts|pluralize }} en cours</strong>{% else %}<strong>Aucun incident en cours</strong>{% endif %}
+  et {{ clotures }} clôturé{{ clotures|pluralize }}.
+  Un incident s'ouvre quand une mesure sort de la plage et se clôture quand la température y revient.
+  Vous êtes connecté en tant que {{ profil.get_role_display }}.
+</p>
 
-<div class="cards">
-  <div class="card {% if ouverts %}bad{% else %}ok{% endif %}"><div class="label">Incidents ouverts</div><div class="value small">{{ ouverts }}</div></div>
-  <div class="card"><div class="label">Incidents clôturés</div><div class="value small">{{ clotures }}</div></div>
-</div>
-
-<div class="card table-scroll">
+<div class="paper table-scroll">
   <table>
     <thead>
       <tr>
-        <th>#</th><th>Début</th><th>Fin</th><th>Durée</th>
-        <th class="num">Min</th><th class="num">Max</th><th class="num">Alertes</th>
-        <th>État</th><th>ACK 1 / 2 / 3</th><th>Messages</th>
+        <th>État</th><th>Début</th><th>Durée</th><th class="num">Plage mesurée</th>
+        <th class="num">Alertes</th><th>Acquittements</th><th><span class="sr-only">Discussion</span></th>
       </tr>
     </thead>
     <tbody>
       {% for i in incidents %}
       <tr>
-        <td>{{ i.pk }}</td>
-        <td>{{ i.debut|date:"d/m/Y H:i:s" }}</td>
-        <td>{{ i.fin|date:"d/m/Y H:i:s"|default:"En cours" }}</td>
-        <td>{% if i.duree %}{{ i.duration_display }}{% else %}Non terminée{% endif %}</td>
-        <td class="num">{{ i.temperature_min|floatformat:1 }} °C</td>
-        <td class="num">{{ i.temperature_max|floatformat:1 }} °C</td>
+        <td>{% if i.en_cours %}<span class="chip chip-alert">En cours</span>{% else %}<span class="chip chip-ok">Clôturé</span>{% endif %}</td>
+        <td>{{ i.debut|date:"d/m/Y H:i" }}</td>
+        <td>{% if i.duree %}{{ i.duration_display }}{% else %}{{ i.duration_display }} <span class="sub">(en cours)</span>{% endif %}</td>
+        <td class="num range">{{ i.temperature_min|floatformat:1 }} à {{ i.temperature_max|floatformat:1 }} °C</td>
         <td class="num">{{ i.alert_count }}</td>
-        <td>{% if i.en_cours %}<span class="badge bad">En cours</span>{% else %}<span class="badge ok">Clôturé</span>{% endif %}</td>
-        <td>{{ i.ack1|yesno:"Oui,Non" }} / {{ i.ack2|yesno:"Oui,Non" }} / {{ i.ack3|yesno:"Oui,Non" }}</td>
-        <td><a href="{% url 'incident' i.pk %}">Ouvrir ({{ i.messages }})</a></td>
+        <td>{% include "DHT/_ladder.html" with i=i %}</td>
+        <td><a href="{% url 'incident' i.pk %}">Ouvrir ({{ i.messages }} message{{ i.messages|pluralize }})</a></td>
       </tr>
       {% empty %}
-      <tr><td colspan="10" class="sub">Aucun incident.</td></tr>
+      <tr><td colspan="7" class="empty">Aucun incident pour le moment. Le premier apparaîtra dès qu'une mesure sortira de la plage.</td></tr>
       {% endfor %}
     </tbody>
   </table>
+</div>
+
+<div class="legend" aria-hidden="true">
+  <span><span class="dot" style="background:var(--safe);border-color:var(--safe)"></span>Acquitté</span>
+  <span><span class="dot" style="border-color:var(--alert)"></span>Invité, pas encore acquitté</span>
+  <span><span class="dot" style="border-style:dashed"></span>Pas encore invité</span>
+  <span>T = Technical Fridge Manager, M = Fridge Manager, C = CEO</span>
 </div>
 {% endblock %}

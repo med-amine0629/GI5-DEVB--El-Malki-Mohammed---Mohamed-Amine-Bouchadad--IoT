@@ -1,0 +1,14 @@
+<ul class="ladder" aria-label="Escalade et acquittements">
+  <li class="{% if i.ack1 %}ok{% elif i.level >= 1 %}wait{% else %}idle{% endif %}" title="Technical Fridge Manager">
+    <span class="dot">T</span><span>{% if i.ack1 %}Oui{% elif i.level >= 1 %}Non{% else %}-{% endif %}</span>
+    <span class="sr-only">Technical Fridge Manager : {% if i.ack1 %}acquitté{% elif i.level >= 1 %}invité, pas encore acquitté{% else %}pas encore invité{% endif %}</span>
+  </li>
+  <li class="{% if i.ack2 %}ok{% elif i.level >= 2 %}wait{% else %}idle{% endif %}" title="Fridge Manager">
+    <span class="dot">M</span><span>{% if i.ack2 %}Oui{% elif i.level >= 2 %}Non{% else %}-{% endif %}</span>
+    <span class="sr-only">Fridge Manager : {% if i.ack2 %}acquitté{% elif i.level >= 2 %}invité, pas encore acquitté{% else %}pas encore invité{% endif %}</span>
+  </li>
+  <li class="{% if i.ack3 %}ok{% elif i.level >= 3 %}wait{% else %}idle{% endif %}" title="CEO">
+    <span class="dot">C</span><span>{% if i.ack3 %}Oui{% elif i.level >= 3 %}Non{% else %}-{% endif %}</span>
+    <span class="sr-only">CEO : {% if i.ack3 %}acquitté{% elif i.level >= 3 %}invité, pas encore acquitté{% else %}pas encore invité{% endif %}</span>
+  </li>
+</ul>

@@ -64,9 +64,12 @@ def incident_detail(request, pk):
             Comment.objects.create(incident=incident, author=profil, text=text[:2000])
             return redirect('incident', pk=pk)
 
+    operateurs = {o.role: o for o in Operateur.objects.select_related('user')}
     acquittements = [{
         'role': Operateur.Role(role).label,
+        'qui': operateurs[role].user.username if role in operateurs else '',
         'fait': getattr(incident, f"ack{n}"),
+        'invite': n <= incident.level,
         'message': getattr(incident, f"message{n}"),
         'moi': n == profil.niveau,
     } for role, n in Operateur.NIVEAUX.items()]

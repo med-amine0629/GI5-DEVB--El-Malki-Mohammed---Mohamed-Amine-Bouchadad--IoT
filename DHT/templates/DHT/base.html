@@ -3,77 +3,170 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}Cold Chain Monitoring{% endblock %}</title>
+  <meta name="color-scheme" content="light dark">
+  <title>{% block title %}Cold Chain{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,200..800&display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg: #f4f6f8; --card: #ffffff; --text: #1f2933; --muted: #6b7785;
-      --temp: #e5484d; --hum: #2f80ed; --border: #e2e6ea;
-      --ok: #2da44e; --bad: #e5484d; --ok-bg: #e9f7ee; --bad-bg: #fdecec;
+      --page: #EDF2F4;
+      --paper: #FFFFFF;
+      --line: #D3DFE3;
+      --line-strong: #A9BCC2;
+      --ink: #0C2A33;
+      --ink-soft: #4F666E;
+      --link: #0B65B8;
+      --focus: #1D7FD6;
+
+      --safe: #1E9E78;
+      --safe-ink: #0F6B50;
+      --safe-bg: #DDF3EA;
+      --alert: #E5472A;
+      --alert-ink: #B92E14;
+      --alert-bg: #FBE4DD;
+
+      /* Enregistreur (panneau sombre) */
+      --petrol: #0D3340;
+      --petrol-alert: #3B1712;
+      --petrol-idle: #26363B;
+      --on-petrol: #E7F4F7;
+      --on-petrol-soft: #9CBBC5;
+      --trace: #E8F7FB;
+      --trace-alert: #FF7A57;
+      --hum: #7DB7F0;
+      --band: rgba(47, 176, 138, .22);
+      --band-line: rgba(111, 224, 184, .55);
+      --verdict-ok: #6FE0B8;
+      --verdict-alert: #FF9B85;
     }
     @media (prefers-color-scheme: dark) {
       :root {
-        --bg: #12161b; --card: #1b2128; --text: #e8ecf0; --muted: #94a0ad;
-        --border: #2a323b; --ok-bg: #16281d; --bad-bg: #2e1819;
+        --page: #091A20;
+        --paper: #0F252D;
+        --line: #1F3A44;
+        --line-strong: #3B5864;
+        --ink: #E4EEF1;
+        --ink-soft: #8FA9B2;
+        --link: #7FBFF5;
+        --safe-ink: #6FE0B8;
+        --safe-bg: #123A30;
+        --alert-ink: #FF9B85;
+        --alert-bg: #3A1C16;
       }
     }
+
     * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
     body {
-      margin: 0; padding: 24px 16px; background: var(--bg); color: var(--text);
-      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      margin: 0; background: var(--page); color: var(--ink);
+      font: 400 15px/1.55 "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      font-optical-sizing: auto;
     }
-    .wrap { max-width: 1200px; margin: 0 auto; }
-    nav { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-bottom: 20px; }
-    nav strong { font-size: 1.2rem; margin-right: auto; }
-    nav a { color: var(--text); text-decoration: none; padding: 6px 12px; border-radius: 8px; }
-    nav a.active, nav a:hover { background: var(--card); border: 1px solid var(--border); }
-    nav form { margin: 0; }
-    .who { color: var(--muted); font-size: .9rem; }
-    .login { max-width: 360px; margin: 60px auto; }
-    .login p { display: grid; gap: 6px; }
-    .errorlist { color: var(--bad); list-style: none; padding: 0; margin: 4px 0; }
-    h1 { font-size: 1.4rem; margin: 0 0 4px; }
-    h2 { font-size: 1rem; margin: 0 0 12px; }
-    a { color: var(--hum); }
-    .sub { color: var(--muted); font-size: .9rem; }
-    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 16px; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
-    .cards .card { margin-bottom: 0; }
-    .card.ok { background: var(--ok-bg); border-color: var(--ok); }
-    .card.bad { background: var(--bad-bg); border-color: var(--bad); }
-    .label { color: var(--muted); font-size: .85rem; text-transform: uppercase; letter-spacing: .05em; }
-    .value { font-size: 3rem; font-weight: 700; margin-top: 6px; }
-    .value.small { font-size: 1.8rem; }
-    .row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 12px 0; }
-    button, .button, input, select, textarea {
-      font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border);
-      background: var(--bg); color: var(--text);
+    h1, h2, h3, p { margin: 0; }
+    h1 { font-size: clamp(1.7rem, 2.6vw, 2.3rem); font-weight: 700; font-stretch: 85%; line-height: 1.1; letter-spacing: -.01em; }
+    h2 { font-size: 1.15rem; font-weight: 700; line-height: 1.25; }
+    a { color: var(--link); text-underline-offset: 3px; }
+    :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .skip { position: absolute; left: 8px; top: -60px; background: var(--ink); color: var(--paper); padding: 8px 14px; border-radius: 8px; z-index: 10; }
+    .skip:focus { top: 8px; }
+    .sub { color: var(--ink-soft); }
+
+    /* Barre du haut */
+    .topbar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px;
+      padding: 12px 24px; background: var(--paper); border-bottom: 1px solid var(--line);
     }
-    button, .button { cursor: pointer; text-decoration: none; }
-    .badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: .8rem; font-weight: 600; }
-    .badge.ok { background: var(--ok-bg); color: var(--ok); border: 1px solid var(--ok); }
-    .badge.bad { background: var(--bad-bg); color: var(--bad); border: 1px solid var(--bad); }
+    .brand { display: flex; align-items: center; gap: 10px; margin-right: auto; color: var(--ink); text-decoration: none; font-weight: 700; font-stretch: 85%; font-size: 1.1rem; }
+    .mark {
+      display: inline-block; padding: 1px 8px 2px; border: 2px solid var(--ink); border-radius: 7px;
+      font-weight: 800; font-stretch: 75%; font-size: 1.05rem; letter-spacing: .01em;
+    }
+    .topnav { display: flex; gap: 4px; }
+    .topnav a { color: var(--ink); text-decoration: none; padding: 8px 12px; border-bottom: 3px solid transparent; font-weight: 500; }
+    .topnav a:hover { border-bottom-color: var(--line-strong); }
+    .topnav a[aria-current="page"] { font-weight: 700; border-bottom-color: var(--ink); }
+    .me-box { display: flex; align-items: center; gap: 12px; }
+    .me-box form { margin: 0; }
+    .me-name { font-weight: 600; line-height: 1.2; }
+    .me-role { display: block; font-size: 13px; font-weight: 400; color: var(--ink-soft); }
+
+    .page { max-width: 1200px; margin: 0 auto; padding: 28px 24px 64px; }
+
+    /* Boutons et champs */
+    .btn {
+      font: inherit; font-weight: 600; min-height: 40px; padding: 8px 16px;
+      border-radius: 8px; border: 1px solid var(--line-strong); background: var(--paper); color: var(--ink);
+      cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center;
+    }
+    .btn:hover { border-color: var(--ink); }
+    .btn-primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+    .btn-quiet { border-color: transparent; background: transparent; }
+    .btn-quiet:hover { background: var(--page); border-color: var(--line); }
+    input, select, textarea {
+      font: inherit; color: var(--ink); background: var(--paper);
+      border: 1px solid var(--line-strong); border-radius: 8px; padding: 8px 12px; min-height: 40px;
+    }
+    textarea { width: 100%; min-height: 88px; resize: vertical; }
+    label { font-weight: 600; }
+    .field { display: grid; gap: 6px; }
+
+    /* Surfaces */
+    .paper { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 20px 24px; }
     .table-scroll { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: .9rem; }
-    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
-    th { color: var(--muted); font-weight: 600; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--line); vertical-align: middle; white-space: nowrap; }
+    th { font-weight: 600; color: var(--ink-soft); font-size: 13px; }
+    tbody tr:last-child td { border-bottom: 0; }
     td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
-    tr.out td { color: var(--bad); font-weight: 600; }
+
+    /* État */
+    .chip { display: inline-flex; align-items: center; gap: 7px; padding: 2px 10px; border-radius: 6px; font-size: 13px; font-weight: 600; }
+    .chip::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+    .chip-alert { background: var(--alert-bg); color: var(--alert-ink); }
+    .chip-ok { background: var(--safe-bg); color: var(--safe-ink); }
+
+    /* Échelle d'escalade : qui a été invité, qui a acquitté */
+    .ladder { display: flex; gap: 12px; list-style: none; margin: 0; padding: 0; }
+    .ladder li { display: grid; justify-items: center; gap: 2px; font-size: 12px; color: var(--ink-soft); }
+    .dot {
+      width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+      font-weight: 700; font-size: 13px; border: 2px solid var(--line-strong); color: var(--ink-soft); background: transparent;
+    }
+    .ok > .dot { background: var(--safe); border-color: var(--safe); color: #fff; }
+    .wait > .dot { border-color: var(--alert); color: var(--alert-ink); }
+    .idle > .dot { border-style: dashed; }
+
+    @media (max-width: 640px) {
+      .topbar { padding: 12px 16px; }
+      .page { padding: 20px 16px 48px; }
+      .me-box { width: 100%; justify-content: space-between; }
+    }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
   </style>
   {% block head %}{% endblock %}
 </head>
 <body>
-  <div class="wrap">
-    <nav>
-      <strong>Cold Chain Monitoring</strong>
-      {% if user.is_authenticated %}
-      <a href="{% url 'dashboard' %}" class="{% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">Dashboard</a>
-      <a href="{% url 'incidents' %}" class="{% if request.resolver_match.url_name != 'dashboard' %}active{% endif %}">Incidents</a>
-      <span class="who">Bonjour {{ user.first_name|default:user.username }}{% if user.operateur %} · {{ user.operateur.get_role_display }}{% endif %}</span>
-      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">Déconnexion</button></form>
-      {% endif %}
+  <a class="skip" href="#main">Aller au contenu</a>
+  {% if user.is_authenticated %}
+  {% with page=request.resolver_match.url_name %}
+  <header class="topbar">
+    <a class="brand" href="{% url 'dashboard' %}"><span class="mark">2–8</span>Cold Chain</a>
+    <nav class="topnav" aria-label="Navigation principale">
+      <a href="{% url 'dashboard' %}" {% if page == 'dashboard' %}aria-current="page"{% endif %}>Tableau de bord</a>
+      <a href="{% url 'incidents' %}" {% if page == 'incidents' or page == 'incident' %}aria-current="page"{% endif %}>Incidents</a>
     </nav>
+    <div class="me-box">
+      <span class="me-name">Bonjour {{ user.first_name|default:user.username }}{% if user.operateur %}<span class="me-role">{{ user.operateur.get_role_display }}</span>{% endif %}</span>
+      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit" class="btn btn-quiet">Se déconnecter</button></form>
+    </div>
+  </header>
+  {% endwith %}
+  {% endif %}
+  <main id="main" class="page {% block page_class %}{% endblock %}">
     {% block content %}{% endblock %}
-  </div>
+  </main>
   {% block scripts %}{% endblock %}
 </body>
 </html>

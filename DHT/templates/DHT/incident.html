@@ -1,87 +1,108 @@
 {% extends "DHT/base.html" %}
-{% block title %}Incident #{{ incident.pk }} - Cold Chain Monitoring{% endblock %}
+{% block title %}Incident n°{{ incident.pk }} - Cold Chain{% endblock %}
 {% block head %}
 <style>
-  .chat { display: flex; flex-direction: column; gap: 10px; max-height: 480px; overflow-y: auto; }
-  .msg { padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); }
-  .msg.system { border-style: dashed; color: var(--muted); }
-  .msg .meta { font-size: .8rem; color: var(--muted); margin-bottom: 4px; }
-  .error { color: var(--bad); font-weight: 600; }
-  form.reply { display: grid; gap: 10px; margin-top: 16px; }
-  form.reply textarea { min-height: 80px; resize: vertical; }
+  .back { margin-bottom: 14px; }
+  .inc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+  .inc-sub { margin: 6px 0 22px; }
+  .facts-row { display: flex; flex-wrap: wrap; gap: 8px 40px; margin: 0 0 28px; padding: 0; }
+  .facts-row div { display: grid; gap: 0; }
+  .facts-row dt { color: var(--ink-soft); font-size: 13px; }
+  .facts-row dd { margin: 0; font-size: 1.5rem; font-weight: 700; font-stretch: 85%; font-variant-numeric: tabular-nums; }
+
+  .inc-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 24px; align-items: start; }
+  .paper h2 { margin-bottom: 14px; }
+
+  .stairs { list-style: none; margin: 0; padding: 0; }
+  .stair { display: grid; grid-template-columns: 34px 1fr; gap: 14px; position: relative; padding-bottom: 22px; }
+  .stair:last-child { padding-bottom: 0; }
+  .stair:not(:last-child)::before { content: ""; position: absolute; left: 16px; top: 34px; bottom: 2px; width: 2px; background: var(--line); }
+  .stair .dot { width: 34px; height: 34px; font-size: 15px; }
+  .stair .who { font-weight: 700; }
+  .stair .who small { font-weight: 400; color: var(--ink-soft); font-size: 14px; }
+  .stair .state { color: var(--ink-soft); }
+  .stair.ok .state { color: var(--safe-ink); font-weight: 600; }
+  .stair.wait .state { color: var(--alert-ink); font-weight: 600; }
+  .stair blockquote { margin: 8px 0 0; padding: 8px 12px; border-left: 3px solid var(--line-strong); background: var(--page); border-radius: 0 8px 8px 0; white-space: pre-line; }
+  .stair form { margin-top: 10px; display: grid; gap: 10px; justify-items: start; }
+
+  .log { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 14px; max-height: 460px; overflow-y: auto; }
+  .line .head { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--ink-soft); }
+  .line .head b { color: var(--ink); font-weight: 700; }
+  .line p { margin-top: 2px; }
+  .line.sys p { color: var(--ink-soft); font-style: italic; }
+  .reply { display: grid; gap: 10px; justify-items: start; border-top: 1px solid var(--line); padding-top: 16px; }
+  .error { color: var(--alert-ink); font-weight: 600; }
+
+  @media (max-width: 900px) { .inc-grid { grid-template-columns: 1fr; } }
 </style>
 {% endblock %}
 
 {% block content %}
-<p><a href="{% url 'incidents' %}">← Tous les incidents</a></p>
-<h1>Incident #{{ incident.pk }}
-  {% if incident.en_cours %}<span class="badge bad">En cours</span>{% else %}<span class="badge ok">Clôturé</span>{% endif %}
-</h1>
+<p class="back"><a href="{% url 'incidents' %}">Retour aux incidents</a></p>
+<header class="inc-head">
+  <h1>Incident n°{{ incident.pk }}</h1>
+  {% if incident.en_cours %}<span class="chip chip-alert">En cours</span>{% else %}<span class="chip chip-ok">Clôturé</span>{% endif %}
+</header>
+<p class="inc-sub sub">Ouvert le {{ incident.debut|date:"d/m/Y à H:i" }}{% if incident.fin %}, clôturé le {{ incident.fin|date:"d/m/Y à H:i" }}{% endif %}.</p>
 
-<div class="cards">
-  <div class="card"><div class="label">Début</div><div class="value small">{{ incident.debut|date:"d/m H:i" }}</div></div>
-  <div class="card"><div class="label">Fin</div><div class="value small">{{ incident.fin|date:"d/m H:i"|default:"-" }}</div></div>
-  <div class="card"><div class="label">Durée</div><div class="value small">{{ incident.duration_display }}</div></div>
-  <div class="card"><div class="label">Compteur d'alertes</div><div class="value small">{{ incident.alert_count }}</div></div>
-  <div class="card"><div class="label">Temp. max / min</div><div class="value small">{{ incident.temperature_max|floatformat:1 }} / {{ incident.temperature_min|floatformat:1 }} °C</div></div>
+<dl class="facts-row">
+  <div><dt>Durée</dt><dd>{{ incident.duration_display }}</dd></div>
+  <div><dt>Plage mesurée</dt><dd>{{ incident.temperature_min|floatformat:1 }} à {{ incident.temperature_max|floatformat:1 }} °C</dd></div>
+  <div><dt>Alertes</dt><dd>{{ incident.alert_count }}</dd></div>
+</dl>
+
+<div class="inc-grid">
+  <section class="paper" aria-labelledby="h-esc">
+    <h2 id="h-esc">Escalade et acquittements</h2>
+    <ol class="stairs">
+      {% for a in acquittements %}
+      <li class="stair {% if a.fait %}ok{% elif a.invite %}wait{% else %}idle{% endif %}">
+        <span class="dot">{{ forloop.counter }}</span>
+        <div>
+          <p class="who">{{ a.role }}{% if a.qui %} <small>({{ a.qui }}{% if a.moi %}, c'est vous{% endif %})</small>{% endif %}</p>
+          <p class="state">{% if a.fait %}Acquitté{% elif a.invite %}Invité, pas encore acquitté{% else %}Pas encore invité{% endif %}</p>
+          {% if a.message %}<blockquote>{{ a.message }}</blockquote>{% endif %}
+          {% if a.moi and not a.fait %}
+          <form method="post" action="{% url 'ack' incident.pk %}">
+            {% csrf_token %}
+            <label class="sr-only" for="ack-message">Message d'acquittement</label>
+            <textarea id="ack-message" name="message" placeholder="Votre message (facultatif)" maxlength="2000"></textarea>
+            <button type="submit" class="btn btn-primary">Acquitter</button>
+          </form>
+          {% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+
+  <section class="paper" aria-labelledby="h-chat">
+    <h2 id="h-chat">Discussion</h2>
+    <ol class="log" id="chat">
+      {% for c in comments %}
+      <li class="line {% if not c.author %}sys{% endif %}">
+        <div class="head"><b>{% if c.author %}{{ c.author.get_role_display }} ({{ c.author }}){% else %}Système{% endif %}</b><time>{{ c.created|date:"d/m H:i:s" }}</time></div>
+        <p>{{ c.text|linebreaksbr }}</p>
+      </li>
+      {% empty %}
+      <li class="sub">Aucun message pour le moment.</li>
+      {% endfor %}
+    </ol>
+
+    {% if peut_commenter %}
+    <form method="post" class="reply">
+      {% csrf_token %}
+      {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+      <label for="text">Écrire dans la discussion</label>
+      <textarea name="text" id="text" required maxlength="2000">{{ text }}</textarea>
+      <button type="submit" class="btn btn-primary">Envoyer</button>
+    </form>
+    {% else %}
+    <p class="sub">{{ error|default:"Vous pourrez écrire ici quand l'escalade atteindra votre niveau." }}</p>
+    {% endif %}
+  </section>
 </div>
-
-<section class="card">
-  <h2>Acquittements</h2>
-  <div class="table-scroll">
-    <table>
-      <thead><tr><th>Rôle</th><th>ACK</th><th>Message</th></tr></thead>
-      <tbody>
-        {% for a in acquittements %}
-        <tr>
-          <td>{{ a.role }}{% if a.moi %} (vous){% endif %}</td>
-          <td>{% if a.fait %}<span class="badge ok">Oui</span>{% else %}<span class="badge bad">Non</span>{% endif %}</td>
-          <td style="white-space: normal">{{ a.message|default:"-" }}</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-
-  {% if deja_acquitte %}
-  <p class="sub">Vous avez déjà acquitté cet incident.</p>
-  {% else %}
-  <form method="post" action="{% url 'ack' incident.pk %}" class="reply">
-    {% csrf_token %}
-    <textarea name="message" placeholder="Votre message" maxlength="2000"></textarea>
-    <button type="submit">Acquitter</button>
-  </form>
-  {% endif %}
-</section>
-
-<section class="card">
-  <h2>Chat de l'incident</h2>
-  <p class="sub">Opérateurs invités :
-    {% for op in invites %}{{ op.get_role_display }} ({{ op }}){% if not forloop.last %}, {% endif %}{% empty %}aucun{% endfor %}
-  </p>
-
-  <div class="chat" id="chat">
-    {% for c in comments %}
-    <div class="msg {% if not c.author %}system{% endif %}">
-      <div class="meta">{% if c.author %}{{ c.author.get_role_display }} ({{ c.author }}){% else %}Système{% endif %} · {{ c.created|date:"d/m/Y H:i:s" }}</div>
-      <div>{{ c.text|linebreaksbr }}</div>
-    </div>
-    {% empty %}
-    <p class="sub">Aucun message.</p>
-    {% endfor %}
-  </div>
-
-  {% if peut_commenter %}
-  <form method="post" class="reply">
-    {% csrf_token %}
-    {% if error %}<p class="error">{{ error }}</p>{% endif %}
-    <textarea name="text" id="text" placeholder="Votre commentaire..." required maxlength="2000">{{ text }}</textarea>
-    <button type="submit">Envoyer</button>
-  </form>
-  {% else %}
-  <p class="sub">{{ error|default:"Vous serez invité à commenter quand l'escalade atteindra votre niveau." }}</p>
-  {% endif %}
-</section>
 {% endblock %}
 
 {% block scripts %}
@@ -89,7 +110,7 @@
   const chat = document.getElementById('chat');
   chat.scrollTop = chat.scrollHeight;
 
-  // Recharge le chat toutes les 10 s, sauf pendant la saisie d'un message
+  // Recharge la discussion toutes les 10 s, sauf pendant la saisie d'un message
   setInterval(() => {
     const text = document.getElementById('text');
     if (!text || (!text.value && document.activeElement !== text)) location.reload();

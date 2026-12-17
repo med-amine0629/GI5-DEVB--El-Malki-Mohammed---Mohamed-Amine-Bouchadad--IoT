@@ -1,127 +1,200 @@
 {% extends "DHT/base.html" %}
-{% block title %}Dashboard - Cold Chain Monitoring{% endblock %}
+{% block title %}Tableau de bord - Cold Chain{% endblock %}
+
 {% block head %}
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <style>
-  .temp .value { color: var(--temp); }
-  .hum .value { color: var(--hum); }
-  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 16px; margin-bottom: 16px; }
-  .charts .card { margin-bottom: 0; }
-  .chart-card { height: 380px; }
-  #status { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #999; margin-right: 6px; }
-  #status.ok { background: var(--ok); }
-  #status.err { background: var(--bad); }
-  #inc-link { display: none; margin-top: 8px; }
+  /* ---------- Enregistreur ---------- */
+  .recorder {
+    display: grid; grid-template-columns: minmax(290px, 370px) 1fr;
+    background: var(--petrol); color: var(--on-petrol);
+    border-radius: 16px; overflow: hidden; transition: background-color .5s ease;
+  }
+  .recorder[data-state="alert"] { background: var(--petrol-alert); }
+  .recorder[data-state="stale"], .recorder[data-state="empty"] { background: var(--petrol-idle); }
+
+  .verdict-pane { padding: 28px 28px 24px; display: flex; flex-direction: column; gap: 14px; border-right: 1px solid rgba(255,255,255,.12); }
+  .verdict { font-size: 1.3rem; font-weight: 700; font-stretch: 90%; color: var(--on-petrol); }
+  .recorder[data-state="ok"] .verdict { color: var(--verdict-ok); }
+  .recorder[data-state="alert"] .verdict { color: var(--verdict-alert); }
+  .reading {
+    display: flex; align-items: baseline; gap: 6px; line-height: .9;
+    font-size: clamp(5.2rem, 9vw, 8.2rem); font-weight: 700; font-stretch: 75%; letter-spacing: -.025em;
+    font-variant-numeric: tabular-nums;
+  }
+  .reading .unit { font-size: .34em; font-weight: 500; font-stretch: 90%; letter-spacing: 0; color: var(--on-petrol-soft); }
+  .detail { color: var(--on-petrol-soft); min-height: 3em; }
+  .facts { display: grid; gap: 10px; margin: 0; }
+  .facts div { display: flex; justify-content: space-between; gap: 16px; border-top: 1px solid rgba(255,255,255,.12); padding-top: 10px; }
+  .facts dt { color: var(--on-petrol-soft); }
+  .facts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+  .incident-line { margin-top: auto; padding-top: 6px; color: var(--on-petrol); }
+  .incident-line a { color: #fff; font-weight: 700; }
+  .recorder .sub { color: var(--on-petrol-soft); }
+
+  .chart-pane { padding: 20px 24px 14px; min-width: 0; display: flex; flex-direction: column; }
+  .chart-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
+  .chart-head h2 { font-size: 1rem; font-weight: 600; color: var(--on-petrol-soft); }
+  .readout { font-variant-numeric: tabular-nums; font-weight: 600; min-height: 1.5em; }
+  .chart { width: 100%; }
+  .chart + .chart-head { margin-top: 10px; }
+  .chart svg { display: block; overflow: visible; }
+  .chart .grid { stroke: rgba(255,255,255,.10); stroke-width: 1; }
+  .chart .tick { fill: var(--on-petrol-soft); font-size: 12px; font-family: inherit; font-variant-numeric: tabular-nums; }
+  .chart .band { fill: var(--band); }
+  .chart .bandline { stroke: var(--band-line); stroke-width: 1; stroke-dasharray: 4 4; }
+  .chart .bandlabel { fill: var(--verdict-ok); font-size: 12px; font-weight: 600; font-family: inherit; }
+  .chart .seg { fill: none; stroke-width: 2.6; stroke-linejoin: round; stroke-linecap: round; }
+  .chart .seg.ok { stroke: var(--trace); }
+  .chart .seg.out { stroke: var(--trace-alert); }
+  .chart .seg.hum { stroke: var(--hum); stroke-width: 2; }
+  .chart .tag-ok { fill: var(--trace); }
+  .chart .tag-out { fill: var(--trace-alert); }
+  .chart .tag-hum { fill: var(--hum); }
+  .chart .tag-text { fill: #0A222A; font-size: 13px; font-weight: 700; font-family: inherit; }
+  .chart .guide { stroke: rgba(255,255,255,.45); stroke-width: 1; }
+  .chart .gapline { stroke: rgba(255,255,255,.35); stroke-width: 1; stroke-dasharray: 2 5; }
+
+  .conn { margin-bottom: 14px; padding: 10px 16px; border-radius: 8px; background: var(--alert-bg); color: var(--alert-ink); font-weight: 600; }
+  .conn[hidden] { display: none; }
+
+  /* ---------- Historique ---------- */
+  .section { margin-top: 28px; }
+  .section-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px; margin-bottom: 14px; }
+  .day-tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .rows { list-style: none; margin: 0; padding: 0; }
+  .rows li { display: grid; grid-template-columns: 52px minmax(120px, 1fr) 150px 96px; gap: 16px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); }
+  .rows li:first-child { border-top: 0; }
+  .rows time { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .rb { position: relative; height: 14px; background: var(--page); border-radius: 7px; }
+  .rb .zone { position: absolute; top: 0; bottom: 0; background: var(--safe-bg); }
+  .rb .span { position: absolute; top: 3px; bottom: 3px; min-width: 6px; border-radius: 4px; background: var(--safe); }
+  .rb .span.out { background: var(--alert); }
+  .rows .val { font-variant-numeric: tabular-nums; }
+  .rows .val.out { color: var(--alert-ink); font-weight: 600; }
+  .rows .n { color: var(--ink-soft); text-align: right; font-variant-numeric: tabular-nums; }
+  .empty { color: var(--ink-soft); padding: 6px 0; }
+
+  /* ---------- Outils ---------- */
+  details.tools summary { cursor: pointer; font-weight: 700; font-size: 1.05rem; }
+  details.tools[open] summary { margin-bottom: 14px; }
+  .tool-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 28px; }
+  .tool h3 { font-size: 1rem; margin-bottom: 4px; }
+  .tool p.sub { margin-bottom: 12px; }
+  .tool .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-bottom: 10px; }
+  .tool .row .field { width: 120px; }
+  .msg { min-height: 1.6em; color: var(--ink-soft); }
+
+  @media (max-width: 860px) {
+    .recorder { grid-template-columns: 1fr; }
+    .verdict-pane { border-right: 0; border-bottom: 1px solid rgba(255,255,255,.12); }
+    .detail { min-height: 0; }
+    .rows li { grid-template-columns: 54px 1fr 90px; }
+    .rows .n { display: none; }
+    .rows .val { grid-column: 2 / 4; }
+  }
 </style>
 {% endblock %}
 
 {% block content %}
 {{ config|json_script:"config" }}
 {% csrf_token %}
+<h1 class="sr-only">Tableau de bord</h1>
+<p id="conn" class="conn" role="status" hidden>Le serveur ne répond plus. Nouvelle tentative dans quelques secondes.</p>
 
-<div class="row" style="margin-top:0">
-  <span class="sub"><span id="status"></span><span id="updated">En attente de données...</span></span>
-  <span id="age-badge" class="badge"></span>
-</div>
+<section id="recorder" class="recorder" data-state="empty" aria-labelledby="verdict">
+  <div class="verdict-pane">
+    <p id="verdict" class="verdict">En attente de mesures</p>
+    <p class="reading"><span id="temp">--</span><span class="unit">°C</span></p>
+    <p id="detail" class="detail">Plage autorisée : {{ config.min_temp }} à {{ config.max_temp }} °C.</p>
+    <dl class="facts">
+      <div><dt>Humidité</dt><dd><span id="hum">--</span> %</dd></div>
+      <div><dt>Dernière mesure</dt><dd id="fresh">--</dd></div>
+    </dl>
+    <p id="incident" class="incident-line">Aucun incident ouvert.</p>
+  </div>
 
-<div class="cards">
-  <div class="card temp">
-    <div class="label">Température</div>
-    <div class="value"><span id="temp">--</span> °C</div>
-    <div class="sub">Plage autorisée : {{ config.min_temp }} à {{ config.max_temp }} °C</div>
-  </div>
-  <div class="card hum">
-    <div class="label">Humidité</div>
-    <div class="value"><span id="hum">--</span> %</div>
-  </div>
-  <div class="card" id="incident-card">
-    <div class="label">Incident</div>
-    <div class="value small" id="inc-state">--</div>
-    <div class="sub" id="inc-detail"></div>
-    <a id="inc-link" href="#">Ouvrir le chat de l'incident →</a>
-  </div>
-</div>
-
-<div class="charts">
-  <section class="card chart-card">
-    <div class="label">Historique température</div>
-    <canvas id="temperature-chart" aria-label="Graphique de température"></canvas>
-  </section>
-  <section class="card chart-card">
-    <div class="label">Historique humidité</div>
-    <canvas id="humidity-chart" aria-label="Graphique d'humidité"></canvas>
-  </section>
-</div>
-
-<section class="card">
-  <h2>Historique journalier</h2>
-  <div class="row">
-    <input type="date" id="day" aria-label="Jour">
-    <button type="button" id="load-day">Afficher</button>
-    <a class="button" id="csv" href="#">Télécharger CSV</a>
-  </div>
-  <p class="sub" id="day-stats"></p>
-  <div class="table-scroll">
-    <table>
-      <thead>
-        <tr><th>Heure</th><th class="num">Mesures</th><th class="num">Temp. min</th><th class="num">Temp. max</th>
-            <th class="num">Temp. moy.</th><th class="num">Hum. moy.</th></tr>
-      </thead>
-      <tbody id="day-rows"></tbody>
-    </table>
+  <div class="chart-pane">
+    <div class="chart-head">
+      <h2>Température</h2>
+      <p id="readout" class="readout" aria-live="off"></p>
+    </div>
+    <div id="chart-temp" class="chart"></div>
+    <div class="chart-head"><h2>Humidité</h2></div>
+    <div id="chart-hum" class="chart"></div>
   </div>
 </section>
 
-<section class="card">
-  <h2>LED (MQTT)</h2>
-  <div class="row">
-    <button type="button" data-led="ON">LED ON</button>
-    <button type="button" data-led="OFF">LED OFF</button>
-    <span class="sub" id="led-status"></span>
+<section class="section paper" aria-labelledby="h-day">
+  <div class="section-head">
+    <div>
+      <h2 id="h-day">Historique du jour</h2>
+      <p id="day-summary" class="sub">Chargement…</p>
+    </div>
+    <div class="day-tools">
+      <label class="sr-only" for="day">Jour affiché</label>
+      <input type="date" id="day">
+      <a class="btn" id="csv" href="#">Télécharger en CSV</a>
+    </div>
   </div>
+  <ol id="day-rows" class="rows"></ol>
 </section>
 
-<section class="card">
-  <h2>Tests</h2>
-  <p class="sub">Envoie une mesure à <code>/api/post</code> comme le capteur. Elle est enregistrée et traitée comme une vraie mesure (incidents et alertes compris).</p>
-  <form id="test-form" class="row">
-    <label>Température <input type="number" step="0.1" id="t-temp" value="5" required></label>
-    <label>Humidité <input type="number" step="0.1" id="t-hum" value="50" required></label>
-    <button type="submit">Envoyer</button>
-  </form>
-  <div class="row">
-    <button type="button" data-test-temp="5">Simuler 5 °C (normal)</button>
-    <button type="button" data-test-temp="10">Simuler 10 °C (alerte)</button>
-    <button type="button" data-test-temp="0">Simuler 0 °C (alerte)</button>
-  </div>
-  <p class="sub" id="test-result"></p>
+<section class="section paper">
+  <details class="tools">
+    <summary>Mesures de test</summary>
+    <div class="tool-grid">
+      <div class="tool">
+        <h3>Envoyer une mesure de test</h3>
+        <p class="sub">Elle est enregistrée comme une vraie mesure et peut ouvrir un incident.</p>
+        <form id="test-form">
+          <div class="row">
+            <div class="field"><label for="t-temp">Température (°C)</label><input type="number" step="0.1" id="t-temp" value="5" required></div>
+            <div class="field"><label for="t-hum">Humidité (%)</label><input type="number" step="0.1" id="t-hum" value="50" required></div>
+            <button type="submit" class="btn btn-primary">Envoyer la mesure</button>
+          </div>
+        </form>
+        <div class="row">
+          <button type="button" class="btn" data-test-temp="5">5 °C, dans la plage</button>
+          <button type="button" class="btn" data-test-temp="10">10 °C, trop chaud</button>
+          <button type="button" class="btn" data-test-temp="0">0 °C, trop froid</button>
+        </div>
+        <p id="test-result" class="msg" role="status"></p>
+      </div>
+    </div>
+  </details>
 </section>
 {% endblock %}
 
 {% block scripts %}
 <script>
+(() => {
   const cfg = JSON.parse(document.getElementById('config').textContent);
-  const LIMIT = 60;          // points sur les graphiques
-  const REFRESH_MS = 3000;   // intervalle de rafraîchissement
-
   const $ = id => document.getElementById(id);
-  const csrf = () => document.querySelector('[name=csrfmiddlewaretoken]').value;
-  const fmt = v => (v === null || v === undefined) ? '--' : Number(v).toFixed(1);
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const ROLES = ['', 'Technical Fridge Manager', 'Fridge Manager', 'CEO'];
+  const REFRESH_MS = 3000, LIMIT = 120;
 
-  function fmtDuration(sec) {
+  const fmt = (v, d = 1) => (v === null || v === undefined) ? '--' : Number(v).toFixed(d);
+  const inRange = t => t >= cfg.min_temp && t <= cfg.max_temp;
+  const clock = (ms, sec) => new Date(ms).toLocaleTimeString('fr-FR', sec ? { hour: '2-digit', minute: '2-digit', second: '2-digit' } : { hour: '2-digit', minute: '2-digit' });
+  const dayMonth = ms => new Date(ms).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' });
+  const csrf = () => document.querySelector('[name=csrfmiddlewaretoken]').value;
+
+  function ago(sec) {
     sec = Math.max(0, Math.round(sec));
-    const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
-    if (h) return h + ' h ' + m + ' min';
-    if (m) return m + ' min ' + s + ' s';
-    return s + ' s';
+    if (sec < 60) return sec + ' s';
+    const m = Math.floor(sec / 60);
+    if (m < 60) return m + ' min';
+    return Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0');
   }
 
   async function getJson(url) {
     const res = await fetch(url);
+    if (res.status === 401 || res.status === 403) { location.href = '/login/?next=/'; throw new Error('session'); }
     if (!res.ok) throw new Error('HTTP ' + res.status);
     return res.json();
   }
-
   async function postJson(url, body) {
     const res = await fetch(url, {
       method: 'POST',
@@ -132,139 +205,258 @@
     return res.json();
   }
 
-  /* ---------- Graphiques ---------- */
-  const css = getComputedStyle(document.documentElement);
-  const color = name => css.getPropertyValue(name).trim();
+  /* ---------- Tracé SVG ---------- */
+  function svg(name, attrs, parent) {
+    const n = document.createElementNS(SVGNS, name);
+    for (const k in attrs) n.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(n);
+    return n;
+  }
+  function niceStep(span, target) {
+    const raw = span / target, mag = Math.pow(10, Math.floor(Math.log10(raw))), n = raw / mag;
+    return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * mag;
+  }
 
-  function createChart(canvasId, label, lineColor, unit) {
-    return new Chart($(canvasId), {
-      type: 'line',
-      data: { labels: [], datasets: [{ label, data: [], borderColor: lineColor, backgroundColor: lineColor, tension: 0.3, pointRadius: 2 }] },
-      options: {
-        responsive: true, maintainAspectRatio: false, animation: false,
-        interaction: { mode: 'index', intersect: false },
-        plugins: { legend: { labels: { color: color('--muted') } } },
-        scales: {
-          x: { ticks: { color: color('--muted'), maxTicksLimit: 8 }, grid: { color: color('--border') } },
-          y: { title: { display: true, text: unit, color: color('--muted') },
-               ticks: { color: color('--muted') }, grid: { color: color('--border') } }
-        }
-      }
+  function drawSeries(host, pts, o) {
+    host.replaceChildren();
+    if (!pts.length) return;
+    const w = Math.max(host.clientWidth, 260), h = o.height;
+    const m = { l: 38, r: o.tag ? 60 : 14, t: 10, b: 24 };
+    const iw = w - m.l - m.r, ih = h - m.t - m.b;
+
+    pts = pts.map((p, i) => ({ ...p, i }));
+    const n = pts.length;
+    // Interruption : écart anormalement grand entre deux mesures (plus de 4 fois l'écart habituel)
+    const diffs = pts.slice(1).map((p, i) => p.t - pts[i].t).sort((a, b) => a - b);
+    const median = diffs.length ? diffs[Math.floor(diffs.length / 2)] : 0;
+    const gapLimit = Math.max(60000, 4 * median);
+    const isGap = i => i > 0 && pts[i].t - pts[i - 1].t > gapLimit;
+    let lo = Math.min(...pts.map(p => p.v)), hi = Math.max(...pts.map(p => p.v));
+    if (o.band) { lo = Math.min(lo, o.band.lo); hi = Math.max(hi, o.band.hi); }
+    const pad = Math.max((hi - lo) * 0.12, 0.6);
+    lo = Math.floor(lo - pad); hi = Math.ceil(hi + pad);
+
+    const x = i => n === 1 ? m.l + iw : m.l + i / (n - 1) * iw;
+    const y = v => m.t + (1 - (v - lo) / (hi - lo)) * ih;
+    const root = svg('svg', { viewBox: `0 0 ${w} ${h}`, width: w, height: h, role: 'img', 'aria-label': o.label }, host);
+
+    // Grille et repères de l'axe vertical
+    const step = niceStep(hi - lo, o.ticks || 4);
+    const ticks = new Set();
+    for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) ticks.add(+v.toFixed(6));
+    if (o.band) { ticks.add(o.band.lo); ticks.add(o.band.hi); }
+    const sorted = [...ticks].sort((a, b) => a - b);
+    sorted.forEach((v, i) => {
+      // évite deux repères collés (une graduation régulière près d'une borne de la plage)
+      const crowded = o.band && v !== o.band.lo && v !== o.band.hi && (Math.abs(y(v) - y(o.band.lo)) < 14 || Math.abs(y(v) - y(o.band.hi)) < 14);
+      if (crowded) return;
+      svg('line', { x1: m.l, x2: w - m.r, y1: y(v), y2: y(v), class: 'grid' }, root);
+      svg('text', { x: m.l - 8, y: y(v) + 4, 'text-anchor': 'end', class: 'tick' }, root).textContent = v;
     });
-  }
 
-  const charts = window.Chart ? {
-    temp: createChart('temperature-chart', 'Température (°C)', color('--temp'), '°C'),
-    hum: createChart('humidity-chart', 'Humidité (%)', color('--hum'), '%')
-  } : null;
-
-  function renderCharts(rows) {
-    if (!charts) return;
-    const labels = rows.map(r => new Date(r.dt).toLocaleTimeString());
-    charts.temp.data.labels = labels;
-    charts.temp.data.datasets[0].data = rows.map(r => r.temp);
-    charts.hum.data.labels = labels;
-    charts.hum.data.datasets[0].data = rows.map(r => r.hum);
-    charts.temp.update('none');
-    charts.hum.update('none');
-  }
-
-  /* ---------- Statut et incident ---------- */
-  function renderStatus(st) {
-    if (st.last) {
-      $('temp').textContent = fmt(st.last.temp);
-      $('hum').textContent = fmt(st.last.hum);
-      $('updated').textContent = 'Dernière mesure : ' + new Date(st.last.dt).toLocaleString()
-        + ' (il y a ' + fmtDuration(st.age_seconds) + ')';
-    } else {
-      $('updated').textContent = 'Aucune donnée';
+    // Plage autorisée
+    if (o.band) {
+      const top = y(o.band.hi), bottom = y(o.band.lo);
+      svg('rect', { x: m.l, y: top, width: iw, height: bottom - top, class: 'band' }, root);
+      svg('line', { x1: m.l, x2: w - m.r, y1: top, y2: top, class: 'bandline' }, root);
+      svg('line', { x1: m.l, x2: w - m.r, y1: bottom, y2: bottom, class: 'bandline' }, root);
+      if (bottom - top > 30) svg('text', { x: m.l + 8, y: top + 17, class: 'bandlabel' }, root).textContent = 'Plage autorisée';
     }
-    $('age-badge').textContent = st.stale ? 'Données en retard (plus de ' + cfg.max_age_minutes + ' min)' : 'Données à jour';
-    $('age-badge').className = 'badge ' + (st.stale ? 'bad' : 'ok');
 
-    const inc = st.incident;
+    // Repères de temps : l'heure réelle des mesures situées à ces positions
+    const spanMs = pts[n - 1].t - pts[0].t, multiDay = dayMonth(pts[0].t) !== dayMonth(pts[n - 1].t);
+    const labelAt = idx => {
+      const p = pts[idx];
+      return (multiDay ? dayMonth(p.t) + ' ' : '') + clock(p.t, spanMs < 600000 && !multiDay);
+    };
+    if (n > 1) [0, 1 / 3, 2 / 3, 1].forEach((f, k) => {
+      svg('text', { x: m.l + f * iw, y: h - 6, class: 'tick', 'text-anchor': k === 0 ? 'start' : k === 3 ? 'end' : 'middle' }, root)
+        .textContent = labelAt(Math.round(f * (n - 1)));
+    });
+
+    // Interruptions de données
+    for (let i = 1; i < n; i++) if (isGap(i)) {
+      const gx = (x(i - 1) + x(i)) / 2;
+      const gl = svg('line', { x1: gx, x2: gx, y1: m.t, y2: m.t + ih, class: 'gapline' }, root);
+      svg('title', {}, gl).textContent = 'Aucune mesure entre ' + clock(pts[i - 1].t) + ' et ' + clock(pts[i].t) + (dayMonth(pts[i - 1].t) !== dayMonth(pts[i].t) ? ' (' + dayMonth(pts[i - 1].t) + ' au ' + dayMonth(pts[i].t) + ')' : '');
+    }
+
+    // Tracé, coloré selon que la mesure est dans la plage ou non
+    const clipId = 'clip-' + o.id;
+    const clip = svg('clipPath', { id: clipId }, svg('defs', {}, root));
+    const clipRect = svg('rect', { x: m.l - 4, y: 0, width: iw + m.r + 4, height: h }, clip);
+    const g = svg('g', { 'clip-path': `url(#${clipId})` }, root);
+
+    const segs = [];
+    for (let i = 1; i < n; i++) {
+      if (isGap(i)) continue;  // pas de trait à travers une interruption
+      const cls = o.state ? o.state(pts[i].v) : o.cls;
+      const last = segs[segs.length - 1];
+      if (last && last.cls === cls && last.end === i - 1) { last.p.push(pts[i]); last.end = i; }
+      else segs.push({ cls, p: [pts[i - 1], pts[i]], end: i });
+    }
+    segs.forEach(s => svg('polyline', {
+      points: s.p.map(p => `${x(p.i).toFixed(1)},${y(p.v).toFixed(1)}`).join(' '),
+      class: 'seg ' + s.cls
+    }, g));
+
+    // Valeur actuelle portée par le bout du tracé
+    const last = pts[n - 1];
+    const lastCls = o.state ? o.state(last.v) : o.cls;
+    if (o.tag) {
+      const tx = x(last.i), ty = y(last.v);
+      svg('circle', { cx: tx, cy: ty, r: 4.5, class: 'tag-' + lastCls }, root);
+      svg('rect', { x: tx + 9, y: ty - 11, width: 46, height: 22, rx: 5, class: 'tag-' + lastCls }, root);
+      svg('text', { x: tx + 32, y: ty + 4.5, 'text-anchor': 'middle', class: 'tag-text' }, root).textContent = fmt(last.v);
+    }
+
+    // Lecture au survol
+    const guide = svg('line', { y1: m.t, y2: m.t + ih, class: 'guide', visibility: 'hidden' }, root);
+    const over = svg('rect', { x: m.l, y: m.t, width: iw, height: ih, fill: 'transparent' }, root);
+    over.addEventListener('pointermove', e => {
+      const px = e.clientX - root.getBoundingClientRect().left;
+      let best = pts[0];
+      for (const p of pts) if (Math.abs(x(p.i) - px) < Math.abs(x(best.i) - px)) best = p;
+      guide.setAttribute('x1', x(best.i)); guide.setAttribute('x2', x(best.i));
+      guide.setAttribute('visibility', 'visible');
+      if (o.onHover) o.onHover(best);
+    });
+    over.addEventListener('pointerleave', () => { guide.setAttribute('visibility', 'hidden'); if (o.onHover) o.onHover(null); });
+
+    // Le tracé se dessine une seule fois, au premier affichage
+    if (!host.dataset.drawn && !reduceMotion) {
+      const total = 750, start = performance.now(), full = iw + m.r + 4;
+      const frame = now => {
+        const k = Math.min((now - start) / total, 1);
+        clipRect.setAttribute('width', (1 - Math.pow(1 - k, 3)) * full);
+        if (k < 1) requestAnimationFrame(frame);
+      };
+      clipRect.setAttribute('width', 0);
+      requestAnimationFrame(frame);
+    }
+    host.dataset.drawn = '1';
+  }
+
+  /* ---------- Données du direct ---------- */
+  let status = null, rows = [];
+
+  function renderCharts() {
+    const temp = rows.map(r => ({ t: Date.parse(r.dt), v: r.temp }));
+    const hum = rows.filter(r => r.hum !== null).map(r => ({ t: Date.parse(r.dt), v: r.hum }));
+    drawSeries($('chart-temp'), temp, {
+      id: 'temp', height: 250, label: 'Température sur les dernières mesures, avec la plage autorisée',
+      band: { lo: cfg.min_temp, hi: cfg.max_temp }, state: v => inRange(v) ? 'ok' : 'out', tag: true,
+      onHover: p => { $('readout').textContent = p ? fmt(p.v) + ' °C à ' + clock(p.t, true) : ''; }
+    });
+    drawSeries($('chart-hum'), hum, { id: 'hum', height: 110, label: 'Humidité sur les dernières mesures', cls: 'hum', tag: true, ticks: 2 });
+  }
+
+  function renderVerdict() {
+    const st = status, last = st && st.last, inc = st && st.incident;
+    const out = last && !inRange(last.temp);
+    const state = !last ? 'empty' : (inc || out) ? 'alert' : st.stale ? 'stale' : 'ok';
+    $('recorder').dataset.state = state;
+    $('verdict').textContent = { empty: 'En attente de mesures', alert: 'Hors plage', stale: 'Données en retard', ok: 'Dans la plage' }[state];
+
+    if (!last) {
+      $('temp').textContent = '--'; $('hum').textContent = '--'; $('fresh').textContent = '--';
+      $('detail').textContent = 'Aucune mesure reçue. Vérifiez que le capteur est branché et que le subscriber MQTT tourne.';
+    } else {
+      $('temp').textContent = fmt(last.temp);
+      $('hum').textContent = fmt(last.hum, 0);
+      $('fresh').textContent = 'il y a ' + ago(st.age_seconds);
+      if (out && last.temp > cfg.max_temp) $('detail').textContent = fmt(last.temp - cfg.max_temp) + ' °C au-dessus de la limite de ' + cfg.max_temp + ' °C.';
+      else if (out) $('detail').textContent = fmt(cfg.min_temp - last.temp) + ' °C sous la limite de ' + cfg.min_temp + ' °C.';
+      else if (st.stale) $('detail').textContent = 'Aucune mesure depuis plus de ' + cfg.max_age_minutes + ' min. Vérifiez le capteur.';
+      else $('detail').textContent = 'Plage autorisée : ' + cfg.min_temp + ' à ' + cfg.max_temp + ' °C.';
+    }
+
+    const line = $('incident');
+    line.replaceChildren();
     if (inc) {
-      $('incident-card').className = 'card bad';
-      $('inc-state').textContent = 'EN INCIDENT';
-      $('inc-detail').textContent = "Compteur d'alertes : " + inc.alert_count + ' · Temp. max : ' + fmt(inc.temperature_max)
-        + ' °C · depuis ' + fmtDuration(inc.duration_seconds);
-      $('inc-link').href = '/incidents/' + inc.id + '/';
-      $('inc-link').style.display = 'inline-block';
+      const who = ROLES[inc.level] ? ' Opérateur invité : ' + ROLES[inc.level] + '.' : '';
+      line.append('Incident n°' + inc.id + ' ouvert depuis ' + ago(inc.duration_seconds) + ', ' + inc.alert_count + ' alerte' + (inc.alert_count > 1 ? 's' : '') + '.' + who + ' ');
+      const a = document.createElement('a');
+      a.href = '/incidents/' + inc.id + '/'; a.textContent = "Ouvrir l'incident";
+      line.append(a);
     } else {
-      $('incident-card').className = 'card ok';
-      $('inc-state').textContent = 'OK';
-      $('inc-detail').textContent = "Compteur d'alertes : 0 · température entre " + cfg.min_temp + ' et ' + cfg.max_temp + ' °C';
-      $('inc-link').style.display = 'none';
+      line.textContent = 'Aucun incident ouvert.';
     }
   }
 
-  async function refresh() {
+  async function tick() {
     try {
       const [st, latest] = await Promise.all([getJson('/api/status'), getJson('/api/latest?limit=' + LIMIT)]);
-      renderStatus(st);
-      renderCharts(latest.data);
-      $('status').className = 'ok';
+      status = st; rows = latest.data;
+      $('conn').hidden = true;
+      renderVerdict(); renderCharts();
     } catch (e) {
-      $('status').className = 'err';
-      $('updated').textContent = 'Erreur de connexion : ' + e.message;
+      if (e.message !== 'session') $('conn').hidden = false;
     }
   }
 
-  /* ---------- Historique journalier ---------- */
+  let resizeFrame = 0;
+  new ResizeObserver(() => {
+    cancelAnimationFrame(resizeFrame);
+    resizeFrame = requestAnimationFrame(() => rows.length && renderCharts());
+  }).observe($('chart-temp'));
+
+  /* ---------- Historique du jour : une barre par heure, de la mini à la maxi ---------- */
   async function loadDay() {
     const day = $('day').value;
     $('csv').href = '/api/export.csv?date=' + day;
-    const tbody = $('day-rows');
+    const list = $('day-rows');
     try {
       const h = await getJson('/api/history?date=' + day);
       const s = h.stats;
-      $('day-stats').textContent = s.count
-        ? s.count + ' mesures · Temp. min ' + fmt(s.temp_min) + ' / max ' + fmt(s.temp_max) + ' / moy. ' + fmt(s.temp_avg)
-          + ' °C · Hum. moy. ' + fmt(s.hum_avg) + ' %'
-        : 'Aucune mesure ce jour-là.';
-      tbody.replaceChildren(...h.hours.map(r => {
-        const tr = document.createElement('tr');
-        if (r.temp_max > cfg.max_temp || r.temp_min < cfg.min_temp) tr.className = 'out';
-        const hour = new Date(r.hour).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        [hour, r.count, fmt(r.temp_min), fmt(r.temp_max), fmt(r.temp_avg), fmt(r.hum_avg)].forEach((v, i) => {
-          const td = document.createElement('td');
-          td.textContent = v;
-          if (i) td.className = 'num';
-          tr.appendChild(td);
-        });
-        return tr;
-      }));
+      list.replaceChildren();
+      if (!s.count) {
+        $('day-summary').textContent = 'Aucune mesure ce jour-là.';
+        const li = document.createElement('li');
+        li.className = 'empty';
+        li.textContent = 'Choisissez un autre jour, ou attendez la prochaine mesure du capteur.';
+        list.append(li);
+        return;
+      }
+      $('day-summary').textContent = s.count + ' mesures, de ' + fmt(s.temp_min) + ' à ' + fmt(s.temp_max) + ' °C, moyenne ' + fmt(s.temp_avg) + ' °C.';
+
+      const lo = Math.min(s.temp_min, cfg.min_temp) - 1, hi = Math.max(s.temp_max, cfg.max_temp) + 1;
+      const pct = v => ((v - lo) / (hi - lo) * 100);
+      h.hours.forEach(r => {
+        const out = r.temp_min < cfg.min_temp || r.temp_max > cfg.max_temp;
+        const li = document.createElement('li');
+        const time = document.createElement('time'); time.textContent = new Date(r.hour).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+        const bar = document.createElement('div'); bar.className = 'rb'; bar.setAttribute('role', 'img');
+        bar.setAttribute('aria-label', 'de ' + fmt(r.temp_min) + ' à ' + fmt(r.temp_max) + ' °C, ' + (out ? 'hors plage' : 'dans la plage'));
+        const zone = document.createElement('span'); zone.className = 'zone';
+        zone.style.left = pct(cfg.min_temp) + '%'; zone.style.width = (pct(cfg.max_temp) - pct(cfg.min_temp)) + '%';
+        const span = document.createElement('span'); span.className = 'span' + (out ? ' out' : '');
+        span.style.left = pct(r.temp_min) + '%'; span.style.width = (pct(r.temp_max) - pct(r.temp_min)) + '%';
+        bar.append(zone, span);
+        const val = document.createElement('span'); val.className = 'val' + (out ? ' out' : '');
+        val.textContent = fmt(r.temp_min) + ' à ' + fmt(r.temp_max) + ' °C';
+        const n = document.createElement('span'); n.className = 'n'; n.textContent = r.count + ' mesures';
+        li.append(time, bar, val, n);
+        list.append(li);
+      });
     } catch (e) {
-      tbody.replaceChildren();
-      $('day-stats').textContent = 'Erreur : ' + e.message;
+      if (e.message !== 'session') $('day-summary').textContent = 'Impossible de charger ce jour : ' + e.message + '.';
     }
   }
 
-  $('day').value = new Date().toLocaleDateString('en-CA');  // AAAA-MM-JJ
-  $('load-day').addEventListener('click', loadDay);
+  $('day').value = new Date().toLocaleDateString('en-CA');
   $('day').addEventListener('change', loadDay);
 
-  /* ---------- LED ---------- */
-  document.querySelectorAll('[data-led]').forEach(b => b.addEventListener('click', async () => {
-    try {
-      await postJson('/api/led', { state: b.dataset.led });
-      $('led-status').textContent = 'Commande envoyée : ' + b.dataset.led;
-    } catch (e) {
-      $('led-status').textContent = 'Échec de la commande : ' + e.message;
-    }
-  }));
-
-  /* ---------- Tests ---------- */
+  /* ---------- Mesures de test ---------- */
   async function sendTest(temp, hum) {
     try {
       await postJson('/api/post', { temp, hum });
-      $('test-result').textContent = 'Mesure de test envoyée : ' + temp + ' °C, ' + hum + ' %';
-      refresh();
+      $('test-result').textContent = 'Mesure envoyée : ' + temp + ' °C, ' + hum + ' %.';
+      tick(); loadDay();
     } catch (e) {
-      $('test-result').textContent = "Échec de l'envoi : " + e.message;
+      $('test-result').textContent = "La mesure n'a pas été envoyée (" + e.message + ').';
     }
   }
-
   $('test-form').addEventListener('submit', e => {
     e.preventDefault();
     sendTest(parseFloat($('t-temp').value), parseFloat($('t-hum').value));
@@ -272,8 +464,8 @@
   document.querySelectorAll('[data-test-temp]').forEach(b => b.addEventListener('click',
     () => sendTest(parseFloat(b.dataset.testTemp), parseFloat($('t-hum').value) || 50)));
 
-  refresh();
-  loadDay();
-  setInterval(refresh, REFRESH_MS);
+  tick(); loadDay();
+  setInterval(tick, REFRESH_MS);
+})();
 </script>
 {% endblock %}

@@ -1,12 +1,13 @@
 from django.conf import settings
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
 
 
 # Create your models here.
 class Dht11(models.Model):
-    temp = models.FloatField(null=True)
-    hum = models.FloatField(null=True)
+    temp = models.FloatField(null=True, validators=[MinValueValidator(-40), MaxValueValidator(85)])
+    hum = models.FloatField(null=True, validators=[MinValueValidator(0), MaxValueValidator(100)])
     dt = models.DateTimeField(auto_now_add=True,null=True)
 
 

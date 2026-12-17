@@ -151,6 +151,48 @@ class ApiTests(TestCase):
         self.assertEqual(res.status_code, 201)
         self.assertEqual(Incident.objects.count(), 0)
 
+    def test_humidite_negative_refusee(self):
+        res = self.client.post('/api/post', {'temp': 5.0, 'hum': -10.0}, content_type='application/json')
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('hum', res.json())
+        self.assertEqual(Dht11.objects.count(), 0)
+
+    def test_valeurs_hors_limites_refusees(self):
+        for payload in ({'temp': 5.0, 'hum': 100.1}, {'temp': 5.0, 'hum': 999999},
+                        {'temp': 90.0, 'hum': 50.0}, {'temp': -41.0, 'hum': 50.0},
+                        {'temp': 5.0, 'hum': 'abc'}, {'temp': 5.0, 'hum': True}):
+            res = self.client.post('/api/post', payload, content_type='application/json')
+            self.assertEqual(res.status_code, 400, payload)
+        self.assertEqual(Dht11.objects.count(), 0)
+
+    def test_bornes_de_humidite_acceptees(self):
+        for hum in (0, 100):
+            res = self.client.post('/api/post', {'temp': 5.0, 'hum': hum}, content_type='application/json')
+            self.assertEqual(res.status_code, 201, hum)
+
+    def test_mesure_sans_aucune_valeur_refusee(self):
+        res = self.client.post('/api/post', {}, content_type='application/json')
+        self.assertEqual(res.status_code, 400)
+
+    def test_mqtt_ignore_une_humidite_invalide(self):
+        from .management.commands.mqtt_subscriber import parse_measure
+        self.assertEqual(parse_measure(b'{"temperature": 5, "humidity": 40}'), (5.0, 40.0))
+        for payload in (b'{"temperature": 5, "humidity": -3}', b'{"temperature": 5, "humidity": 120}',
+                        b'{"temperature": 500, "humidity": 40}'):
+            with self.assertRaises(ValueError):
+                parse_measure(payload)
+
+    def test_nettoyage_supprime_seulement_les_lignes_invalides(self):
+        from django.core.management import call_command
+        from io import StringIO
+        bonne = Dht11.objects.create(temp=5.0, hum=40.0)
+        Dht11.objects.create(temp=5.0, hum=-10.0)
+        Dht11.objects.create(temp=None, hum=None)
+        call_command('nettoyer_mesures', stdout=StringIO())  # sans --appliquer : rien ne change
+        self.assertEqual(Dht11.objects.count(), 3)
+        call_command('nettoyer_mesures', '--appliquer', stdout=StringIO())
+        self.assertEqual(list(Dht11.objects.all()), [bonne])
+
     def test_lectures_refusees_aux_anonymes(self):
         for url in ('/api/get', '/api/latest', '/api/status', '/api/history'):
             self.assertIn(self.client.get(url).status_code, (401, 403), url)

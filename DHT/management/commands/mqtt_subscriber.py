@@ -8,6 +8,7 @@ from django.db import close_old_connections
 
 from DHT.services import traiter_mesure
 from DHT.models import Dht11
+from DHT.serializers import verifier_humidite, verifier_temperature
 
 
 def parse_measure(payload):
@@ -22,7 +23,10 @@ def parse_measure(payload):
         if type(value) not in (int, float) or not math.isfinite(value):
             raise ValueError(f"missing or invalid '{long_name}'")
         values.append(float(value))
-    return tuple(values)
+    temp, hum = values
+    verifier_temperature(temp)  # ValueError si hors des limites du capteur
+    verifier_humidite(hum)
+    return temp, hum
 
 
 class Command(BaseCommand):

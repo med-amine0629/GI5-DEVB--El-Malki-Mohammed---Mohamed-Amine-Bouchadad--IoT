@@ -140,6 +140,10 @@ COLD_CHAIN_MAX_TEMP = 8.0
 ESCALATION_THRESHOLDS = {1: 1, 4: 2, 7: 3}
 # au-delà, les données sont considérées en retard (traçabilité)
 DATA_MAX_AGE_MINUTES = 20
+
+# Valeurs physiquement possibles pour le capteur : au-delà, la mesure est refusée
+SENSOR_TEMP_LIMITS = (-40.0, 85.0)  # °C
+SENSOR_HUM_LIMITS = (0.0, 100.0)    # % d'humidité relative
 # URL publique du site, pour les liens dans les messages Telegram
 SITE_URL = os.environ.get('SITE_URL', '').rstrip('/')
 

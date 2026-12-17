@@ -148,8 +148,8 @@
         <p class="sub">Elle est enregistrée comme une vraie mesure et peut ouvrir un incident.</p>
         <form id="test-form">
           <div class="row">
-            <div class="field"><label for="t-temp">Température (°C)</label><input type="number" step="0.1" id="t-temp" value="5" required></div>
-            <div class="field"><label for="t-hum">Humidité (%)</label><input type="number" step="0.1" id="t-hum" value="50" required></div>
+            <div class="field"><label for="t-temp">Température (°C)</label><input type="number" step="0.1" id="t-temp" value="5" min="{{ config.sensor_temp_min }}" max="{{ config.sensor_temp_max }}" required></div>
+            <div class="field"><label for="t-hum">Humidité (%)</label><input type="number" step="0.1" id="t-hum" value="50" min="{{ config.sensor_hum_min }}" max="{{ config.sensor_hum_max }}" required></div>
             <button type="submit" class="btn btn-primary">Envoyer la mesure</button>
           </div>
         </form>
@@ -201,7 +201,12 @@
       headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf() },
       body: JSON.stringify(body)
     });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
+    if (!res.ok) {
+      // Le serveur explique le refus (par exemple une humidité hors limites) : on affiche ce message
+      let detail = '';
+      try { detail = Object.values(await res.json()).flat().join(' '); } catch (e) { /* corps vide */ }
+      throw new Error(detail || 'HTTP ' + res.status);
+    }
     return res.json();
   }
 
@@ -454,7 +459,7 @@
       $('test-result').textContent = 'Mesure envoyée : ' + temp + ' °C, ' + hum + ' %.';
       tick(); loadDay();
     } catch (e) {
-      $('test-result').textContent = "La mesure n'a pas été envoyée (" + e.message + ').';
+      $('test-result').textContent = "Mesure refusée : " + e.message;
     }
   }
   $('test-form').addEventListener('submit', e => {

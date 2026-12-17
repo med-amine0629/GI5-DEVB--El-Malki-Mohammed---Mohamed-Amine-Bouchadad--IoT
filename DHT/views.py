@@ -22,6 +22,10 @@ def dashboard(request):
         'min_temp': settings.COLD_CHAIN_MIN_TEMP,
         'max_temp': settings.COLD_CHAIN_MAX_TEMP,
         'max_age_minutes': settings.DATA_MAX_AGE_MINUTES,
+        'sensor_temp_min': settings.SENSOR_TEMP_LIMITS[0],
+        'sensor_temp_max': settings.SENSOR_TEMP_LIMITS[1],
+        'sensor_hum_min': settings.SENSOR_HUM_LIMITS[0],
+        'sensor_hum_max': settings.SENSOR_HUM_LIMITS[1],
     }
     return render(request, "DHT/dashboard.html", {'config': config, 'profil': profil_de(request)})
 

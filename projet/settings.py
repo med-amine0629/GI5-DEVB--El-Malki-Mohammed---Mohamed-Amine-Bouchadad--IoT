@@ -118,6 +118,8 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = 'static/'
+# Dossier rempli par `collectstatic`, servi par l'hébergeur (PythonAnywhere : onglet Web, Static files)
+STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 
 # MQTT (broker Mosquitto)

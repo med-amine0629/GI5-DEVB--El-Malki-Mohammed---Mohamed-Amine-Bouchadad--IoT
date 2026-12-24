@@ -4,15 +4,18 @@
 {% block head %}
 <style>
   /* ---------- Enregistreur ---------- */
+  /* Un seul fond pour les trois segments : température et prévision côte à côte, humidité dessous.
+     Le dégradé passe d'un segment à l'autre sans bordure ; sa première teinte suit l'état. */
   .recorder {
-    display: grid; grid-template-columns: minmax(290px, 370px) 1fr;
-    background: var(--petrol); color: var(--on-petrol);
-    border-radius: 16px; overflow: hidden; transition: background-color .5s ease;
+    --start: var(--petrol-idle);
+    display: grid; grid-template-columns: minmax(0, 1fr) 290px; grid-template-areas: "temp pred" "hum hum";
+    background: linear-gradient(155deg, var(--start) 0%, #0D3340 34%, #12455A 66%, #1B3A66 100%);
+    color: var(--on-petrol); border-radius: 16px; overflow: hidden;
   }
-  .recorder[data-state="alert"] { background: var(--petrol-alert); }
-  .recorder[data-state="stale"], .recorder[data-state="empty"] { background: var(--petrol-idle); }
-
-  .verdict-pane { padding: 28px 28px 24px; display: flex; flex-direction: column; gap: 14px; border-right: 1px solid rgba(255,255,255,.12); }
+  .recorder[data-state="ok"] { --start: #0E4A40; }
+  .recorder[data-state="alert"] { --start: #4C1D14; }
+  .temp-seg { grid-area: temp; min-width: 0; display: grid; grid-template-columns: 280px minmax(0, 1fr); }
+  .verdict-pane { padding: 28px 28px 24px; display: flex; flex-direction: column; gap: 14px; }
   .verdict { font-size: 1.3rem; font-weight: 700; font-stretch: 90%; color: var(--on-petrol); }
   .recorder[data-state="ok"] .verdict { color: var(--verdict-ok); }
   .recorder[data-state="alert"] .verdict { color: var(--verdict-alert); }
@@ -30,11 +33,11 @@
   .incident-line { margin-top: auto; padding-top: 6px; color: var(--on-petrol); }
   .incident-line a { color: #fff; font-weight: 700; }
   .recorder .sub { color: var(--on-petrol-soft); }
-  .forecast-panel { margin-top: 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 16px 48px; }
-  .forecast-value { font-size: 3.4rem; font-weight: 700; font-stretch: 75%; line-height: 1.1; font-variant-numeric: tabular-nums; }
-  .forecast-text { flex: 1; min-width: 240px; max-width: 60ch; display: grid; gap: 10px; }
-  .hum-panel { margin-top: 20px; padding: 20px 24px 14px; background: var(--petrol); color: var(--on-petrol); border-radius: 16px; }
-  .preventive { padding: 10px 14px; border-radius: 8px; background: var(--alert-bg); color: var(--alert-ink); font-weight: 700; }
+  .forecast-panel { grid-area: pred; display: flex; flex-direction: column; gap: 14px; padding: 28px 24px; }
+  .forecast-panel h2 { font-size: 1.3rem; font-weight: 700; font-stretch: 90%; }
+  .forecast-value { font-size: clamp(3.6rem, 6vw, 5rem); font-weight: 700; font-stretch: 75%; line-height: 1; font-variant-numeric: tabular-nums; }
+  .hum-panel { grid-area: hum; min-width: 0; padding: 20px 24px 14px; }
+  .preventive { padding: 10px 14px; border-radius: 8px; border: 2px solid var(--verdict-alert); color: var(--verdict-alert); font-weight: 700; }
   .preventive[hidden] { display: none; }
 
   .chart-pane { padding: 20px 24px 14px; min-width: 0; display: flex; flex-direction: column; }
@@ -96,9 +99,12 @@
   .tool .row .field { width: 120px; }
   .msg { min-height: 1.6em; color: var(--ink-soft); }
 
+  @media (max-width: 1080px) {
+    .recorder { grid-template-columns: 1fr; grid-template-areas: "temp" "pred" "hum"; }
+  }
+
   @media (max-width: 860px) {
-    .recorder { grid-template-columns: 1fr; }
-    .verdict-pane { border-right: 0; border-bottom: 1px solid rgba(255,255,255,.12); }
+    .temp-seg { grid-template-columns: 1fr; }
     .detail { min-height: 0; }
     .rows li { grid-template-columns: 54px 1fr 90px; }
     .rows .n { display: none; }
@@ -113,7 +119,8 @@
 <h1 class="sr-only">Tableau de bord</h1>
 <p id="conn" class="conn" role="status" hidden>Le serveur ne répond plus. Nouvelle tentative dans quelques secondes.</p>
 
-<section id="recorder" class="recorder" data-state="empty" aria-labelledby="verdict">
+<div id="recorder" class="recorder" data-state="empty">
+<section class="temp-seg" aria-labelledby="verdict">
   <div class="verdict-pane">
     <p id="verdict" class="verdict">En attente de mesures</p>
     <p class="reading"><span id="temp">--</span><span class="unit">°C</span></p>
@@ -144,7 +151,7 @@
   </div>
 </section>
 
-<section class="forecast-panel paper" aria-labelledby="h-forecast">
+<section class="forecast-panel" aria-labelledby="h-forecast">
   <div>
     <h2 id="h-forecast">Prévision dans 15 min</h2>
     <p id="forecast" class="forecast-value">--</p>
@@ -162,6 +169,7 @@
   </div>
   <div id="chart-hum" class="chart"></div>
 </section>
+</div>
 
 <section class="section paper" aria-labelledby="h-day">
   <div class="section-head">

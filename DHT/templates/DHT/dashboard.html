@@ -30,6 +30,9 @@
   .incident-line { margin-top: auto; padding-top: 6px; color: var(--on-petrol); }
   .incident-line a { color: #fff; font-weight: 700; }
   .recorder .sub { color: var(--on-petrol-soft); }
+  .forecast-note { font-size: 13px; color: var(--on-petrol-soft); margin-top: -6px; }
+  .preventive { padding: 10px 14px; border-radius: 8px; border: 2px solid var(--verdict-alert); color: var(--verdict-alert); font-weight: 700; }
+  .preventive[hidden] { display: none; }
 
   .chart-pane { padding: 20px 24px 14px; min-width: 0; display: flex; flex-direction: column; }
   .period { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; margin-bottom: 14px; }
@@ -116,7 +119,10 @@
     <dl class="facts">
       <div><dt>Humidité</dt><dd><span id="hum">--</span> %</dd></div>
       <div><dt>Dernière mesure</dt><dd id="fresh">--</dd></div>
+      <div><dt>Prévue dans 15 min</dt><dd id="forecast">--</dd></div>
     </dl>
+    <p id="forecast-note" class="forecast-note">Estimation. Les alertes reposent sur les mesures réelles.</p>
+    <p id="preventive" class="preventive" role="alert" hidden></p>
     <p id="incident" class="incident-line">Aucun incident ouvert.</p>
   </div>
 
@@ -392,6 +398,12 @@
       else if (st.stale) $('detail').textContent = 'Aucune mesure depuis plus de ' + cfg.max_age_minutes + ' min. Vérifiez le capteur.';
       else $('detail').textContent = 'Plage autorisée : ' + cfg.min_temp + ' à ' + cfg.max_temp + ' °C.';
     }
+
+    const f = st && st.prevision;
+    $('forecast').textContent = f && f.disponible ? fmt(f.valeur) + ' °C' : '--';
+    $('forecast-note').textContent = f && !f.disponible ? f.raison : 'Estimation. Les alertes reposent sur les mesures réelles.';
+    $('preventive').hidden = !(f && f.alerte);
+    if (f && f.alerte) $('preventive').textContent = 'Alerte préventive : ' + fmt(f.valeur) + ' °C prévus dans 15 min, hors de la plage.';
 
     const line = $('incident');
     line.replaceChildren();

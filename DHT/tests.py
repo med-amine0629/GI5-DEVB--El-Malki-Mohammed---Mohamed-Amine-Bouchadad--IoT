@@ -8,6 +8,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from .models import Comment, Dht11, Incident, Operateur
+from . import prevision
 from .services import traiter_mesure
 
 User = get_user_model()
@@ -516,4 +517,48 @@ class AuditEtFiltresTests(TestCase):
         res = self.client.get('/gestion/securite/')
         self.assertContains(res, '203.0.113.9')
         self.assertContains(res, 'Attaque possible')
+
+
+@override_settings(TELEGRAM_TOKEN='', TELEGRAM_CHAT_ID='', PASSWORD_HASHERS=HASHERS_TEST)
+class PrevisionTests(TestCase):
+    def historique(self, temps):
+        """temps = températures à t-15, t-10, t-5 et maintenant."""
+        maintenant = timezone.now()
+        for minutes, temp in zip((15, 10, 5, 0), temps):
+            m = Dht11.objects.create(temp=temp, hum=50)
+            Dht11.objects.filter(pk=m.pk).update(dt=maintenant - timedelta(minutes=minutes))
+
+    def test_prevision_avec_15_minutes_de_mesures(self):
+        self.historique([4.5, 4.6, 4.7, 4.8])
+        p = prevision.prevoir()
+        self.assertTrue(p['disponible'])
+        self.assertTrue(3.0 < p['valeur'] < 8.0)
+        self.assertFalse(p['alerte'])
+
+    def test_historique_incomplet(self):
+        Dht11.objects.create(temp=5.0, hum=50)
+        p = prevision.prevoir()
+        self.assertFalse(p['disponible'])
+        self.assertIn('15 minutes', p['raison'])
+
+    def test_temperature_hors_du_domaine_appris(self):
+        self.historique([21.0, 21.2, 21.4, 21.5])
+        p = prevision.prevoir()
+        self.assertFalse(p['disponible'])
+        self.assertIn('domaine', p['raison'])
+
+    def test_mesure_trop_ancienne(self):
+        self.historique([4.5, 4.6, 4.7, 4.8])
+        p = prevision.prevoir(timezone.now() + timedelta(minutes=10))
+        self.assertFalse(p['disponible'])
+
+    def test_alerte_preventive(self):
+        self.historique([6.0, 6.5, 7.2, 7.9])
+        with mock.patch.object(prevision, 'predire', return_value=8.5):
+            self.assertTrue(prevision.prevoir()['alerte'])
+
+    def test_status_contient_la_prevision(self):
+        creer_operateurs()
+        self.client.force_login(User.objects.get(username='tech'))
+        self.assertIn('prevision', self.client.get('/api/status').json())
 

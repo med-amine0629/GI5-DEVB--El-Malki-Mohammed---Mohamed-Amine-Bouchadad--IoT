@@ -17,6 +17,7 @@ from rest_framework.response import Response
 
 from paho.mqtt import publish
 
+from .prevision import prevoir
 from .services import traiter_mesure
 from .models import Dht11, Incident
 from .serializers import DHT11serialize, IncidentSerializer
@@ -127,6 +128,7 @@ def status(request):
         'age_seconds': age,
         'stale': age is None or age > settings.DATA_MAX_AGE_MINUTES * 60,
         'incident': IncidentSerializer(incident).data if incident else None,
+        'prevision': prevoir(),
     })
 
 

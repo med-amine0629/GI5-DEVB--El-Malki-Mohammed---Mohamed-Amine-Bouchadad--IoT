@@ -10,6 +10,8 @@
   .legend span { display: inline-flex; align-items: center; gap: 8px; }
   .legend .dot { width: 18px; height: 18px; border-width: 2px; font-size: 0; }
   .range { font-variant-numeric: tabular-nums; }
+  .filters { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-bottom: 18px; }
+  .filters .field label { font-size: 13px; color: var(--ink-soft); font-weight: 600; }
   .empty { padding: 28px 14px; color: var(--ink-soft); white-space: normal; }
 </style>
 {% endblock %}
@@ -20,14 +22,27 @@
   {% if ouverts %}<strong class="open">{{ ouverts }} incident{{ ouverts|pluralize }} en cours</strong>{% else %}<strong>Aucun incident en cours</strong>{% endif %}
   et {{ clotures }} clôturé{{ clotures|pluralize }}.
   Un incident s'ouvre quand une mesure sort de la plage et se clôture quand la température y revient.
-  Vous êtes connecté en tant que {{ profil.get_role_display }}.
+  {% if profil %}Vous êtes connecté en tant que {{ profil.get_role_display }}.{% else %}Vous consultez les incidents en tant qu'administrateur.{% endif %}
 </p>
+
+<form method="get" class="filters" aria-label="Filtrer les incidents">
+  <div class="field"><label for="f-etat">État</label>
+    <select id="f-etat" name="etat">
+      <option value="" {% if not etat %}selected{% endif %}>Tous</option>
+      <option value="ouverts" {% if etat == 'ouverts' %}selected{% endif %}>En cours</option>
+      <option value="clotures" {% if etat == 'clotures' %}selected{% endif %}>Clôturés</option>
+    </select></div>
+  <div class="field"><label for="f-du">Début, du</label><input type="date" id="f-du" name="du" value="{{ du }}"></div>
+  <div class="field"><label for="f-au">au</label><input type="date" id="f-au" name="au" value="{{ au }}"></div>
+  <button type="submit" class="btn btn-primary">Filtrer</button>
+  {% if filtre %}<a class="btn" href="{% url 'incidents' %}">Tout afficher</a>{% endif %}
+</form>
 
 <div class="paper table-scroll">
   <table>
     <thead>
       <tr>
-        <th>État</th><th>Début</th><th>Durée</th><th class="num">Plage mesurée</th>
+        <th>État</th><th>Début</th><th>Fin</th><th>Durée</th><th class="num">Plage mesurée</th>
         <th class="num">Alertes</th><th>Acquittements</th><th><span class="sr-only">Discussion</span></th>
       </tr>
     </thead>
@@ -35,15 +50,16 @@
       {% for i in incidents %}
       <tr>
         <td>{% if i.en_cours %}<span class="chip chip-alert">En cours</span>{% else %}<span class="chip chip-ok">Clôturé</span>{% endif %}</td>
-        <td>{{ i.debut|date:"d/m/Y H:i" }}</td>
-        <td>{% if i.duree %}{{ i.duration_display }}{% else %}{{ i.duration_display }} <span class="sub">(en cours)</span>{% endif %}</td>
+        <td>{{ i.debut|date:"d/m/Y H:i" }}<br><span class="sub">il y a {{ i.debut|timesince }}</span></td>
+        <td>{% if i.fin %}{{ i.fin|date:"d/m/Y H:i" }}<br><span class="sub">il y a {{ i.fin|timesince }}</span>{% else %}<span class="sub">En cours</span>{% endif %}</td>
+        <td>{{ i.duration_display }}{% if i.depasse_limite %}<br><span class="chip chip-alert">Plus de {{ limite_heures }} h</span>{% endif %}</td>
         <td class="num range">{{ i.temperature_min|floatformat:1 }} à {{ i.temperature_max|floatformat:1 }} °C</td>
         <td class="num">{{ i.alert_count }}</td>
         <td>{% include "DHT/_ladder.html" with i=i %}</td>
         <td><a href="{% url 'incident' i.pk %}">Ouvrir ({{ i.messages }} message{{ i.messages|pluralize }})</a></td>
       </tr>
       {% empty %}
-      <tr><td colspan="7" class="empty">Aucun incident pour le moment. Le premier apparaîtra dès qu'une mesure sortira de la plage.</td></tr>
+      <tr><td colspan="8" class="empty">{% if filtre %}Aucun incident ne correspond à ces filtres. Élargissez la période ou changez l'état.{% else %}Aucun incident pour le moment. Le premier apparaîtra dès qu'une mesure sortira de la plage.{% endif %}</td></tr>
       {% endfor %}
     </tbody>
   </table>

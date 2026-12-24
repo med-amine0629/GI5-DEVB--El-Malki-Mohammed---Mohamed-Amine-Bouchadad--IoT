@@ -1,0 +1,40 @@
+{% extends "DHT/base.html" %}
+{% block title %}Utilisateurs - Cold Chain{% endblock %}
+{% block head %}
+<style>
+  .actions { display: flex; gap: 8px; justify-content: flex-end; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Utilisateurs</h1>
+  <a class="btn btn-primary" href="{% url 'gestion_utilisateur_nouveau' %}">Ajouter un utilisateur</a>
+</div>
+
+<div class="paper table-scroll">
+  <table>
+    <thead><tr><th>Nom d'utilisateur</th><th>Prénom</th><th>Rôle</th><th>Téléphone</th><th><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>
+      {% for u in utilisateurs %}
+      <tr>
+        <td><strong>{{ u.username }}</strong>{% if u.is_superuser %} <span class="chip chip-ok">Administrateur</span>{% endif %}</td>
+        <td>{{ u.first_name|default:"-" }}</td>
+        <td>{% if u.operateur %}{{ u.operateur.get_role_display }}{% else %}<span class="sub">Aucun</span>{% endif %}</td>
+        <td>{{ u.operateur.telephone|default:"-" }}</td>
+        <td>
+          <div class="actions">
+            <a class="btn btn-small" href="{% url 'gestion_utilisateur' u.pk %}">Modifier</a>
+            {% if u != user %}
+            <form method="post" action="{% url 'gestion_utilisateur_supprimer' u.pk %}" class="inline"
+                  onsubmit="return confirm('Supprimer l\'utilisateur {{ u.username|escapejs }} ?')">{% csrf_token %}
+              <button type="submit" class="btn btn-small btn-danger">Supprimer</button></form>
+            {% endif %}
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

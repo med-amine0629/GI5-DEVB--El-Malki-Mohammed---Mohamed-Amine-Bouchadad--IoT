@@ -32,6 +32,13 @@
   .recorder .sub { color: var(--on-petrol-soft); }
 
   .chart-pane { padding: 20px 24px 14px; min-width: 0; display: flex; flex-direction: column; }
+  .period { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; margin-bottom: 14px; }
+  .period label { display: block; font-size: 13px; color: var(--on-petrol-soft); font-weight: 600; }
+  .period input { min-height: 34px; padding: 4px 8px; background: rgba(255,255,255,.08); color: var(--on-petrol); border-color: rgba(255,255,255,.25); color-scheme: dark; }
+  .period .btn { min-height: 34px; padding: 4px 12px; background: transparent; color: var(--on-petrol); border-color: rgba(255,255,255,.3); }
+  .period .btn:hover { border-color: #fff; }
+  .period .btn.on { background: var(--on-petrol); color: var(--petrol); }
+  .period .msg-line { flex-basis: 100%; color: var(--on-petrol-soft); font-size: 13px; min-height: 1.3em; }
   .chart-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
   .chart-head h2 { font-size: 1rem; font-weight: 600; color: var(--on-petrol-soft); }
   .readout { font-variant-numeric: tabular-nums; font-weight: 600; min-height: 1.5em; }
@@ -72,7 +79,7 @@
   .rows .val { font-variant-numeric: tabular-nums; }
   .rows .val.out { color: var(--alert-ink); font-weight: 600; }
   .rows .n { color: var(--ink-soft); text-align: right; font-variant-numeric: tabular-nums; }
-  .empty { color: var(--ink-soft); padding: 6px 0; }
+  .rows li.empty { display: block; color: var(--ink-soft); padding: 6px 0; }
 
   /* ---------- Outils ---------- */
   details.tools summary { cursor: pointer; font-weight: 700; font-size: 1.05rem; }
@@ -114,6 +121,16 @@
   </div>
 
   <div class="chart-pane">
+    <form id="period" class="period" aria-label="Période des graphiques">
+      <div><label for="f-from">Du</label><input type="datetime-local" id="f-from"></div>
+      <div><label for="f-to">Au</label><input type="datetime-local" id="f-to"></div>
+      <button type="submit" class="btn">Afficher</button>
+      <button type="button" class="btn" data-hours="1">1 h</button>
+      <button type="button" class="btn" data-hours="6">6 h</button>
+      <button type="button" class="btn" data-hours="24">24 h</button>
+      <button type="button" class="btn on" id="live">En direct</button>
+      <p id="period-msg" class="msg-line" role="status">Les 120 dernières mesures, mises à jour en direct.</p>
+    </form>
     <div class="chart-head">
       <h2>Température</h2>
       <p id="readout" class="readout" aria-live="off"></p>
@@ -186,7 +203,7 @@
     if (sec < 60) return sec + ' s';
     const m = Math.floor(sec / 60);
     if (m < 60) return m + ' min';
-    return Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0');
+    return Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') + ' min';
   }
 
   async function getJson(url) {
@@ -343,7 +360,7 @@
   }
 
   /* ---------- Données du direct ---------- */
-  let status = null, rows = [];
+  let status = null, rows = [], range = null;
 
   function renderCharts() {
     const temp = rows.map(r => ({ t: Date.parse(r.dt), v: r.temp }));
@@ -380,7 +397,8 @@
     line.replaceChildren();
     if (inc) {
       const who = ROLES[inc.level] ? ' Opérateur invité : ' + ROLES[inc.level] + '.' : '';
-      line.append('Incident n°' + inc.id + ' ouvert depuis ' + ago(inc.duration_seconds) + ', ' + inc.alert_count + ' alerte' + (inc.alert_count > 1 ? 's' : '') + '.' + who + ' ');
+      const longue = inc.depasse_limite ? ' Hors plage depuis plus de ' + cfg.incident_max_hours + ' h.' : '';
+      line.append('Incident n°' + inc.id + ' ouvert depuis ' + ago(inc.duration_seconds) + ', ' + inc.alert_count + ' alerte' + (inc.alert_count > 1 ? 's' : '') + '.' + longue + who + ' ');
       const a = document.createElement('a');
       a.href = '/incidents/' + inc.id + '/'; a.textContent = "Ouvrir l'incident";
       line.append(a);
@@ -391,9 +409,11 @@
 
   async function tick() {
     try {
-      const [st, latest] = await Promise.all([getJson('/api/status'), getJson('/api/latest?limit=' + LIMIT)]);
+      const query = range ? '?du=' + encodeURIComponent(range.from) + (range.to ? '&au=' + encodeURIComponent(range.to) : '') : '?limit=' + LIMIT;
+      const [st, latest] = await Promise.all([getJson('/api/status'), getJson('/api/latest' + query)]);
       status = st; rows = latest.data;
       $('conn').hidden = true;
+      if (range && !rows.length) $('period-msg').textContent = 'Aucune mesure sur cette période. Élargissez les dates.';
       renderVerdict(); renderCharts();
     } catch (e) {
       if (e.message !== 'session') $('conn').hidden = false;
@@ -468,6 +488,34 @@
   });
   document.querySelectorAll('[data-test-temp]').forEach(b => b.addEventListener('click',
     () => sendTest(parseFloat(b.dataset.testTemp), parseFloat($('t-hum').value) || 50)));
+
+  /* ---------- Période des graphiques ---------- */
+  const pad = n => String(n).padStart(2, '0');
+  const local = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+
+  function setRange(r, label) {
+    range = r;
+    $('live').classList.toggle('on', !r);
+    document.querySelectorAll('[data-hours]').forEach(b => b.classList.toggle('on', !!r && r.hours === +b.dataset.hours));
+    $('period-msg').textContent = label;
+    rows = []; tick();
+  }
+  $('live').addEventListener('click', () => {
+    $('f-from').value = ''; $('f-to').value = '';
+    setRange(null, 'Les ' + LIMIT + ' dernières mesures, mises à jour en direct.');
+  });
+  document.querySelectorAll('[data-hours]').forEach(b => b.addEventListener('click', () => {
+    const h = +b.dataset.hours, from = new Date(Date.now() - h * 3600000);
+    $('f-from').value = local(from); $('f-to').value = '';
+    setRange({ from: local(from), to: '', hours: h }, 'Les ' + h + ' dernières heures.');
+  }));
+  $('period').addEventListener('submit', e => {
+    e.preventDefault();
+    const from = $('f-from').value, to = $('f-to').value;
+    if (!from) { $('period-msg').textContent = 'Choisissez au moins une date de début.'; return; }
+    if (to && to < from) { $('period-msg').textContent = 'La fin doit être après le début.'; return; }
+    setRange({ from, to }, 'Du ' + from.replace('T', ' à ') + (to ? ' au ' + to.replace('T', ' à ') : ' à maintenant') + '.');
+  });
 
   tick(); loadDay();
   setInterval(tick, REFRESH_MS);

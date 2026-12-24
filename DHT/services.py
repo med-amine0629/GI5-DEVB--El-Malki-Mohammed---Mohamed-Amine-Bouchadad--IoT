@@ -6,10 +6,12 @@ Chaque nouvelle mesure (HTTP ou MQTT) passe par traiter_mesure :
 - température revenue dans la plage : clôture l'incident.
 """
 import logging
+from datetime import timedelta
 
 import requests
 from django.conf import settings
 from django.db import transaction
+from django.utils import timezone
 
 from .models import Comment, Incident, Operateur
 
@@ -94,6 +96,16 @@ def traiter_mesure(mesure):
                 incident.save()
                 for niveau in range(ancien_niveau + 1, incident.level + 1):
                     notifications.append(inviter_operateur(incident, niveau, t))
+
+                # Objectif : pas plus de INCIDENT_MAX_HOURS hors plage (une seule alerte)
+                limite = timedelta(hours=settings.INCIDENT_MAX_HOURS)
+                if not incident.limite_depassee and (mesure.dt or timezone.now()) - incident.debut >= limite:
+                    incident.limite_depassee = True
+                    incident.save(update_fields=['limite_depassee'])
+                    texte = (f"Le produit est hors plage depuis plus de {settings.INCIDENT_MAX_HOURS} h : "
+                             "il faut intervenir sans attendre.")
+                    Comment.objects.create(incident=incident, text=texte)
+                    notifications.append(f"⏰ Incident #{incident.pk} : {texte} {incident_url(incident)}".strip())
 
             # Les envois réseau attendent la fin de la transaction (celle-ci ou une transaction englobante)
             transaction.on_commit(lambda: [send_telegram(n) for n in notifications])

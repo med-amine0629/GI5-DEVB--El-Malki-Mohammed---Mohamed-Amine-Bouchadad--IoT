@@ -1,4 +1,5 @@
 import csv
+from datetime import datetime, time
 
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
@@ -7,7 +8,7 @@ from django.db.models import Avg, Count, Max, Min
 from django.db.models.functions import TruncHour
 from django.http import HttpResponse
 from django.utils import timezone
-from django.utils.dateparse import parse_date
+from django.utils.dateparse import parse_date, parse_datetime
 
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
@@ -19,6 +20,30 @@ from paho.mqtt import publish
 from .services import traiter_mesure
 from .models import Dht11, Incident
 from .serializers import DHT11serialize, IncidentSerializer
+
+
+MAX_POINTS = 600
+
+
+def lire_instant(texte, fin_de_journee=False):
+    """Date ou date-heure -> datetime avec fuseau. None si vide, ValueError si invalide."""
+    if not texte:
+        return None
+    jour = None
+    try:
+        jour = parse_date(texte)  # testé en premier : parse_datetime accepte aussi une date seule (minuit)
+    except ValueError:
+        raise ValueError(texte)
+    if jour is not None:
+        # Une date seule désigne la journée entière : début à 00:00, fin à 23:59:59
+        instant = datetime.combine(jour, time.max if fin_de_journee else time.min)
+    else:
+        instant = parse_datetime(texte)
+        if instant is None:
+            raise ValueError(texte)
+    if timezone.is_naive(instant):
+        instant = timezone.make_aware(instant)
+    return instant
 
 
 @api_view(['GET'])
@@ -37,10 +62,29 @@ def Dlatest(request):
     except ValueError:
         limit = 50
 
-    rows = Dht11.objects.exclude(
-        temp__isnull=True
-    ).order_by('-dt')[:limit]
+    rows = Dht11.objects.exclude(temp__isnull=True)
 
+    # Filtre de période : ?du=...&au=... (date ou date et heure ; sans fuseau = heure locale)
+    debut, fin = request.GET.get('du'), request.GET.get('au')
+    if debut or fin:
+        try:
+            debut, fin = lire_instant(debut), lire_instant(fin, fin_de_journee=True)
+        except ValueError:
+            return Response({'error': 'période invalide, format AAAA-MM-JJ ou AAAA-MM-JJTHH:MM'}, status=400)
+        if debut and fin and debut > fin:
+            return Response({'error': "le début doit précéder la fin"}, status=400)
+        if debut:
+            rows = rows.filter(dt__gte=debut)
+        if fin:
+            rows = rows.filter(dt__lte=fin)
+        # Sur une longue période on garde au plus MAX_POINTS points, répartis sur toute la période
+        liste = list(rows.order_by('dt'))
+        pas = max(1, -(-len(liste) // MAX_POINTS))
+        if pas > 1:
+            liste = liste[::pas] + ([liste[-1]] if (len(liste) - 1) % pas else [])
+        return Response({'data': DHT11serialize(liste, many=True).data, 'total': len(liste)})
+
+    rows = rows.order_by('-dt')[:limit]
     data = DHT11serialize(list(reversed(rows)), many=True).data
     return Response({'data': data})
 

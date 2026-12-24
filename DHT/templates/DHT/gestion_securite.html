@@ -1,0 +1,53 @@
+{% extends "DHT/base.html" %}
+{% block title %}Sécurité - Cold Chain{% endblock %}
+{% block head %}
+<meta http-equiv="refresh" content="30">
+<style>
+  .checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin: 0 0 28px; padding: 0; list-style: none; }
+  .check { display: grid; gap: 6px; }
+  .check h2 { font-size: 1rem; display: flex; align-items: center; gap: 8px; }
+  .check p { color: var(--ink-soft); }
+  .section { margin-top: 28px; }
+  .section h2 { margin-bottom: 4px; }
+  .alert-box { margin-bottom: 14px; padding: 12px 16px; border-radius: 8px; background: var(--alert-bg); color: var(--alert-ink); font-weight: 600; }
+</style>
+{% endblock %}
+
+{% block content %}
+<h1>Sécurité</h1>
+<p class="sub" style="margin:6px 0 22px">État du système et connexions récentes. Cette page se met à jour toutes les 30 secondes.</p>
+
+<ul class="checks">
+  {% for libelle, bon, detail in controles %}
+  <li class="paper check">
+    <h2>{{ libelle }} {% if bon %}<span class="chip chip-ok">OK</span>{% else %}<span class="chip chip-alert">À vérifier</span>{% endif %}</h2>
+    <p>{{ detail }}</p>
+  </li>
+  {% endfor %}
+</ul>
+
+<section>
+  <h2>Connexions</h2>
+  <p class="sub" style="margin-bottom:14px">{{ echecs_24h }} échec{{ echecs_24h|pluralize }} de connexion sur les dernières 24 h.</p>
+  {% for s in suspects %}
+  <p class="alert-box" role="alert">Attaque possible : {{ s.n }} échecs depuis {{ s.ip }} en une heure (seuil : {{ seuil }}).</p>
+  {% endfor %}
+  <div class="paper table-scroll">
+    <table>
+      <thead><tr><th>Date</th><th>Utilisateur essayé</th><th>Adresse IP</th><th>Résultat</th></tr></thead>
+      <tbody>
+        {% for t in tentatives %}
+        <tr>
+          <td>{{ t.created|date:"d/m/Y H:i:s" }} <span class="sub">(il y a {{ t.created|timesince }})</span></td>
+          <td>{{ t.username|default:"-" }}</td>
+          <td>{{ t.ip|default:"-" }}</td>
+          <td>{% if t.succes %}<span class="chip chip-ok">Réussie</span>{% else %}<span class="chip chip-alert">Échec</span>{% endif %}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="4" class="sub">Aucune connexion enregistrée pour le moment.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

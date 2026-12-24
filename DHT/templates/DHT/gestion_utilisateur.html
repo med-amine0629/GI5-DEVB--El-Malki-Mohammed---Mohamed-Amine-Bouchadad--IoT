@@ -1,0 +1,30 @@
+{% extends "DHT/base.html" %}
+{% block title %}{% if cible %}Modifier {{ cible.username }}{% else %}Nouvel utilisateur{% endif %} - Cold Chain{% endblock %}
+{% block head %}
+<style>
+  form.edit { display: grid; gap: 18px; max-width: 460px; }
+  form.edit input, form.edit select { width: 100%; }
+  .buttons { display: flex; gap: 10px; flex-wrap: wrap; }
+</style>
+{% endblock %}
+
+{% block content %}
+<p class="sub" style="margin-bottom:14px"><a href="{% url 'gestion_utilisateurs' %}">Retour aux utilisateurs</a></p>
+<h1 style="margin-bottom:22px">{% if cible %}Modifier {{ cible.username }}{% else %}Ajouter un utilisateur{% endif %}</h1>
+
+<form method="post" class="edit paper">
+  {% csrf_token %}
+  {% for field in form %}
+  <div class="field">
+    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+    {{ field }}
+    {% if field.help_text %}<p class="help">{{ field.help_text }}</p>{% endif %}
+    {{ field.errors }}
+  </div>
+  {% endfor %}
+  <div class="buttons">
+    <button type="submit" class="btn btn-primary">Enregistrer</button>
+    <a class="btn" href="{% url 'gestion_utilisateurs' %}">Annuler</a>
+  </div>
+</form>
+{% endblock %}

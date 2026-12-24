@@ -105,7 +105,7 @@ AUTH_PASSWORD_VALIDATORS = [
 # Internationalization
 # https://docs.djangoproject.com/en/6.1/topics/i18n/
 
-LANGUAGE_CODE = 'en-us'
+LANGUAGE_CODE = 'fr'
 
 TIME_ZONE = 'Africa/Casablanca'
 
@@ -140,6 +140,9 @@ COLD_CHAIN_MAX_TEMP = 8.0
 ESCALATION_THRESHOLDS = {1: 1, 4: 2, 7: 3}
 # au-delà, les données sont considérées en retard (traçabilité)
 DATA_MAX_AGE_MINUTES = 20
+
+# Objectif : un produit ne doit pas rester plus longtemps hors plage
+INCIDENT_MAX_HOURS = 10
 
 # Valeurs physiquement possibles pour le capteur : au-delà, la mesure est refusée
 SENSOR_TEMP_LIMITS = (-40.0, 85.0)  # °C

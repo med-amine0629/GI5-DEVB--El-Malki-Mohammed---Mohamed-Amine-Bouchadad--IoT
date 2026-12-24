@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
@@ -55,6 +57,15 @@ class Incident(models.Model):
     message1 = models.TextField(blank=True)
     message2 = models.TextField(blank=True)
     message3 = models.TextField(blank=True)
+    # Qui a acquitté et quand (journal d'audit)
+    ack1_at = models.DateTimeField(null=True, blank=True)
+    ack2_at = models.DateTimeField(null=True, blank=True)
+    ack3_at = models.DateTimeField(null=True, blank=True)
+    ack1_par = models.CharField(max_length=200, blank=True)
+    ack2_par = models.CharField(max_length=200, blank=True)
+    ack3_par = models.CharField(max_length=200, blank=True)
+    # Passé à True quand l'incident dépasse INCIDENT_MAX_HOURS (une seule alerte)
+    limite_depassee = models.BooleanField(default=False)
     duree = models.DurationField(null=True, blank=True)
     # Compteur d'alertes et niveau d'opérateur invité (escalade)
     alert_count = models.PositiveIntegerField(default=0)
@@ -78,6 +89,11 @@ class Incident(models.Model):
         return self.en_cours
 
     @property
+    def depasse_limite(self):
+        """Hors plage depuis plus de INCIDENT_MAX_HOURS (en cours, ou fini après ce délai)."""
+        return self.limite_depassee or self.duration >= timedelta(hours=settings.INCIDENT_MAX_HOURS)
+
+    @property
     def duration(self):
         if not self.en_cours and self.duree is not None:
             return self.duree
@@ -96,8 +112,20 @@ class Incident(models.Model):
 class Comment(models.Model):
     incident = models.ForeignKey(Incident, on_delete=models.CASCADE, related_name='comments')
     author = models.ForeignKey(Operateur, on_delete=models.SET_NULL, null=True, blank=True)  # vide = message système
+    auteur_admin = models.CharField(max_length=150, blank=True)  # nom du superutilisateur qui a écrit
     text = models.TextField()
     created = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ['created', 'id']
+
+
+class TentativeConnexion(models.Model):
+    """Journal des connexions, réussies ou non : sert à repérer les attaques."""
+    username = models.CharField(max_length=150, blank=True)
+    ip = models.GenericIPAddressField(null=True, blank=True)
+    succes = models.BooleanField()
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created', '-id']

@@ -539,13 +539,22 @@ class PrevisionTests(TestCase):
         Dht11.objects.create(temp=5.0, hum=50)
         p = prevision.prevoir()
         self.assertFalse(p['disponible'])
-        self.assertIn('15 minutes', p['raison'])
+        self.assertIn('3 minutes', p['raison'])
 
-    def test_temperature_hors_du_domaine_appris(self):
-        self.historique([21.0, 21.2, 21.4, 21.5])
+    def test_hors_du_domaine_on_prolonge_la_tendance(self):
+        self.historique([21.0, 21.5, 22.0, 22.5])  # +0,5 °C toutes les 5 min
         p = prevision.prevoir()
-        self.assertFalse(p['disponible'])
-        self.assertIn('domaine', p['raison'])
+        self.assertEqual(p['methode'], 'tendance')
+        self.assertAlmostEqual(p['valeur'], 24.0, delta=0.05)
+
+    def test_tendance_montante_donne_une_alerte_preventive(self):
+        maintenant = timezone.now()
+        for minutes, temp in ((4, 6.6), (2, 7.2), (0, 7.8)):
+            m = Dht11.objects.create(temp=temp, hum=50)
+            Dht11.objects.filter(pk=m.pk).update(dt=maintenant - timedelta(minutes=minutes))
+        p = prevision.prevoir()
+        self.assertEqual(p['methode'], 'tendance')
+        self.assertTrue(p['alerte'])
 
     def test_mesure_trop_ancienne(self):
         self.historique([4.5, 4.6, 4.7, 4.8])

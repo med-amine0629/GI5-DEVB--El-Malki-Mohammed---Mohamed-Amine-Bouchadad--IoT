@@ -30,7 +30,11 @@
   .incident-line { margin-top: auto; padding-top: 6px; color: var(--on-petrol); }
   .incident-line a { color: #fff; font-weight: 700; }
   .recorder .sub { color: var(--on-petrol-soft); }
-  .forecast-note { font-size: 13px; color: var(--on-petrol-soft); margin-top: -6px; }
+  .forecast-box { padding: 14px 16px; border-radius: 10px; background: rgba(255,255,255,.07); }
+  .forecast-box h2 { font-size: 14px; font-weight: 600; color: var(--on-petrol-soft); }
+  .forecast-value { font-size: 3rem; font-weight: 700; font-stretch: 75%; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .forecast-note { font-size: 13px; color: var(--on-petrol-soft); }
+  .hum-panel { margin-top: 20px; padding: 20px 24px 14px; background: var(--petrol); color: var(--on-petrol); border-radius: 16px; }
   .preventive { padding: 10px 14px; border-radius: 8px; border: 2px solid var(--verdict-alert); color: var(--verdict-alert); font-weight: 700; }
   .preventive[hidden] { display: none; }
 
@@ -46,7 +50,6 @@
   .chart-head h2 { font-size: 1rem; font-weight: 600; color: var(--on-petrol-soft); }
   .readout { font-variant-numeric: tabular-nums; font-weight: 600; min-height: 1.5em; }
   .chart { width: 100%; }
-  .chart + .chart-head { margin-top: 10px; }
   .chart svg { display: block; overflow: visible; }
   .chart .grid { stroke: rgba(255,255,255,.10); stroke-width: 1; }
   .chart .tick { fill: var(--on-petrol-soft); font-size: 12px; font-family: inherit; font-variant-numeric: tabular-nums; }
@@ -119,9 +122,12 @@
     <dl class="facts">
       <div><dt>Humidité</dt><dd><span id="hum">--</span> %</dd></div>
       <div><dt>Dernière mesure</dt><dd id="fresh">--</dd></div>
-      <div><dt>Prévue dans 15 min</dt><dd id="forecast">--</dd></div>
     </dl>
-    <p id="forecast-note" class="forecast-note">Estimation. Les alertes reposent sur les mesures réelles.</p>
+    <div class="forecast-box">
+      <h2>Température prévue dans 15 min</h2>
+      <p id="forecast" class="forecast-value">--</p>
+      <p id="forecast-note" class="forecast-note">Estimation. Les alertes reposent sur les mesures réelles.</p>
+    </div>
     <p id="preventive" class="preventive" role="alert" hidden></p>
     <p id="incident" class="incident-line">Aucun incident ouvert.</p>
   </div>
@@ -142,9 +148,15 @@
       <p id="readout" class="readout" aria-live="off"></p>
     </div>
     <div id="chart-temp" class="chart"></div>
-    <div class="chart-head"><h2>Humidité</h2></div>
-    <div id="chart-hum" class="chart"></div>
   </div>
+</section>
+
+<section class="hum-panel" aria-labelledby="h-hum">
+  <div class="chart-head">
+    <h2 id="h-hum">Humidité</h2>
+    <p id="readout-hum" class="readout"></p>
+  </div>
+  <div id="chart-hum" class="chart"></div>
 </section>
 
 <section class="section paper" aria-labelledby="h-day">
@@ -355,7 +367,7 @@
     if (!host.dataset.drawn && !reduceMotion) {
       const total = 750, start = performance.now(), full = iw + m.r + 4;
       const frame = now => {
-        const k = Math.min((now - start) / total, 1);
+        const k = Math.max(0, Math.min((now - start) / total, 1));  // la 1re image peut précéder `start`
         clipRect.setAttribute('width', (1 - Math.pow(1 - k, 3)) * full);
         if (k < 1) requestAnimationFrame(frame);
       };
@@ -372,11 +384,14 @@
     const temp = rows.map(r => ({ t: Date.parse(r.dt), v: r.temp }));
     const hum = rows.filter(r => r.hum !== null).map(r => ({ t: Date.parse(r.dt), v: r.hum }));
     drawSeries($('chart-temp'), temp, {
-      id: 'temp', height: 250, label: 'Température sur les dernières mesures, avec la plage autorisée',
+      id: 'temp', height: 360, label: 'Température sur les dernières mesures, avec la plage autorisée',
       band: { lo: cfg.min_temp, hi: cfg.max_temp }, state: v => inRange(v) ? 'ok' : 'out', tag: true,
       onHover: p => { $('readout').textContent = p ? fmt(p.v) + ' °C à ' + clock(p.t, true) : ''; }
     });
-    drawSeries($('chart-hum'), hum, { id: 'hum', height: 110, label: 'Humidité sur les dernières mesures', cls: 'hum', tag: true, ticks: 2 });
+    drawSeries($('chart-hum'), hum, {
+      id: 'hum', height: 190, label: 'Humidité sur les dernières mesures', cls: 'hum', tag: true,
+      onHover: p => { $('readout-hum').textContent = p ? fmt(p.v, 0) + ' % à ' + clock(p.t, true) : ''; }
+    });
   }
 
   function renderVerdict() {
@@ -401,7 +416,7 @@
 
     const f = st && st.prevision;
     $('forecast').textContent = f && f.disponible ? fmt(f.valeur) + ' °C' : '--';
-    $('forecast-note').textContent = f && !f.disponible ? f.raison : 'Estimation. Les alertes reposent sur les mesures réelles.';
+    $('forecast-note').textContent = f ? f.raison + (f.disponible ? ' Les alertes reposent sur les mesures réelles.' : '') : '';
     $('preventive').hidden = !(f && f.alerte);
     if (f && f.alerte) $('preventive').textContent = 'Alerte préventive : ' + fmt(f.valeur) + ' °C prévus dans 15 min, hors de la plage.';
 

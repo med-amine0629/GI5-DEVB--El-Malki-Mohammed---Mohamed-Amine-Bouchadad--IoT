@@ -36,6 +36,7 @@ for estimateur in foret.estimators_:
 
 modele = {
     "horizon_min": 15,
+    "plage": [2.0, 8.0],  # plage de l'enceinte simulée dans le dataset
     "temp_min": float(df.Temperature.min()),
     "temp_max": float(df.Temperature.max()),
     "mae": round(mae, 3),

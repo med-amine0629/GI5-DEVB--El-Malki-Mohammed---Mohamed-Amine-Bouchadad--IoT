@@ -136,8 +136,8 @@ LOGOUT_REDIRECT_URL = "login"
 
 
 # Chaîne du froid
-COLD_CHAIN_MIN_TEMP = 2.0
-COLD_CHAIN_MAX_TEMP = 8.0
+COLD_CHAIN_MIN_TEMP = 10.0
+COLD_CHAIN_MAX_TEMP = 20.0
 # compteur d'alertes -> niveau de l'opérateur invité
 ESCALATION_THRESHOLDS = {1: 1, 4: 2, 7: 3}
 # au-delà, les données sont considérées en retard (traçabilité)

@@ -13,6 +13,9 @@ from .services import traiter_mesure
 
 User = get_user_model()
 
+# Plage utilisée par les scénarios de test, indépendante du réglage du site
+PLAGE_TEST = {'COLD_CHAIN_MIN_TEMP': 2.0, 'COLD_CHAIN_MAX_TEMP': 8.0}
+
 # Hachage rapide, uniquement pour les tests
 HASHERS_TEST = ['django.contrib.auth.hashers.MD5PasswordHasher']
 
@@ -31,6 +34,7 @@ def creer_operateurs():
 
 
 @override_settings(TELEGRAM_TOKEN='', TELEGRAM_CHAT_ID='', PASSWORD_HASHERS=HASHERS_TEST)
+@override_settings(**PLAGE_TEST)
 class IncidentModelTests(TestCase):
     def test_cloturer_calcule_la_duree(self):
         debut = timezone.now()
@@ -55,6 +59,7 @@ class IncidentModelTests(TestCase):
 
 
 @override_settings(TELEGRAM_TOKEN='', TELEGRAM_CHAT_ID='', PASSWORD_HASHERS=HASHERS_TEST)
+@override_settings(**PLAGE_TEST)
 class DetectionTests(TestCase):
     """Séquence de validation du TP (partie C) + escalade."""
 
@@ -135,6 +140,7 @@ class DetectionTests(TestCase):
 
 
 @override_settings(TELEGRAM_TOKEN='', TELEGRAM_CHAT_ID='', PASSWORD_HASHERS=HASHERS_TEST)
+@override_settings(**PLAGE_TEST)
 class ApiTests(TestCase):
     def setUp(self):
         creer_operateurs()
@@ -243,6 +249,7 @@ class ApiTests(TestCase):
 
 
 @override_settings(TELEGRAM_TOKEN='', TELEGRAM_CHAT_ID='', PASSWORD_HASHERS=HASHERS_TEST)
+@override_settings(**PLAGE_TEST)
 class PagesEtAccesTests(TestCase):
     def setUp(self):
         creer_operateurs()
@@ -348,6 +355,7 @@ class PagesEtAccesTests(TestCase):
 
 
 @override_settings(TELEGRAM_TOKEN='', TELEGRAM_CHAT_ID='', PASSWORD_HASHERS=HASHERS_TEST)
+@override_settings(**PLAGE_TEST)
 class AdministrateurTests(TestCase):
     def setUp(self):
         creer_operateurs()
@@ -438,6 +446,7 @@ class AdministrateurTests(TestCase):
 
 
 @override_settings(TELEGRAM_TOKEN='', TELEGRAM_CHAT_ID='', PASSWORD_HASHERS=HASHERS_TEST)
+@override_settings(**PLAGE_TEST)
 class AuditEtFiltresTests(TestCase):
     def setUp(self):
         creer_operateurs()
@@ -520,6 +529,7 @@ class AuditEtFiltresTests(TestCase):
 
 
 @override_settings(TELEGRAM_TOKEN='', TELEGRAM_CHAT_ID='', PASSWORD_HASHERS=HASHERS_TEST)
+@override_settings(**PLAGE_TEST)
 class PrevisionTests(TestCase):
     def historique(self, temps):
         """temps = températures à t-15, t-10, t-5 et maintenant."""
@@ -571,3 +581,20 @@ class PrevisionTests(TestCase):
         self.client.force_login(User.objects.get(username='tech'))
         self.assertIn('prevision', self.client.get('/api/status').json())
 
+
+class PlageConfigureeTests(TestCase):
+    def test_plage_10_a_20(self):
+        for temp in (10.0, 15.0, 20.0):
+            mesure(temp)
+        self.assertEqual(Incident.objects.count(), 0)
+        mesure(20.5)
+        self.assertTrue(Incident.objects.get().en_cours)
+
+    def test_modele_non_utilise_hors_de_sa_plage(self):
+        maintenant = timezone.now()
+        for minutes in (15, 10, 5, 0):
+            m = Dht11.objects.create(temp=11.0, hum=50)
+            Dht11.objects.filter(pk=m.pk).update(dt=maintenant - timedelta(minutes=minutes))
+        p = prevision.prevoir()
+        self.assertEqual(p['methode'], 'tendance')
+        self.assertFalse(p['alerte'])

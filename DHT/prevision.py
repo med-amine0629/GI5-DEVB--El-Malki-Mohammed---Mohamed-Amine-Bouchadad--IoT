@@ -61,6 +61,9 @@ def resultat(methode, raison, valeur, actuelle):
 def par_modele(derniere):
     """Prévision du modèle, ou None s'il ne peut pas répondre (historique incomplet, température inconnue)."""
     modele = charger_modele()
+    # Appris sur une enceinte réglée à une autre plage, le modèle se tromperait : on ne l'utilise pas
+    if modele['plage'] != [settings.COLD_CHAIN_MIN_TEMP, settings.COLD_CHAIN_MAX_TEMP]:
+        return None
     entrees = [derniere.temp] + [temperature_autour(derniere.dt - timedelta(minutes=k)) for k in (5, 10, 15)]
     if any(t is None for t in entrees):
         return None

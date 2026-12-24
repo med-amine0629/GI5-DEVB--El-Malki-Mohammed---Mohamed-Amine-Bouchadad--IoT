@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>{% block title %}Cold Chain{% endblock %}</title>
+  <title>{% block title %}Freezer{% endblock %}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,200..800&display=swap" rel="stylesheet">
@@ -162,7 +162,7 @@
   {% if user.is_authenticated %}
   {% with page=request.resolver_match.url_name %}
   <header class="topbar">
-    <a class="brand" href="{% url 'dashboard' %}"><span class="mark">2–8</span>Cold Chain</a>
+    <a class="brand" href="{% url 'dashboard' %}"><span class="mark">10–20</span>Freezer</a>
     <nav class="topnav" aria-label="Navigation principale">
       <a href="{% url 'dashboard' %}" {% if page == 'dashboard' %}aria-current="page"{% endif %}>Tableau de bord</a>
       <a href="{% url 'incidents' %}" {% if page == 'incidents' or page == 'incident' %}aria-current="page"{% endif %}>Incidents</a>

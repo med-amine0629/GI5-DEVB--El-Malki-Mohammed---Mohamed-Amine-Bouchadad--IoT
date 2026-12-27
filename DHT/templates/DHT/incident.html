@@ -1,5 +1,5 @@
 {% extends "DHT/base.html" %}
-{% block title %}Incident n°{{ incident.pk }} - Freezer{% endblock %}
+{% block title %}Incident n°{{ incident.pk }} - VigieSense{% endblock %}
 {% block head %}
 <style>
   .back { margin-bottom: 14px; }
@@ -34,7 +34,6 @@
   .line.sys p { color: var(--ink-soft); font-style: italic; }
   .reply { display: grid; gap: 10px; justify-items: start; border-top: 1px solid var(--line); padding-top: 16px; }
   .error { color: var(--alert-ink); font-weight: 600; }
-  .admin-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); }
 
   @media (max-width: 900px) { .inc-grid { grid-template-columns: 1fr; } }
 </style>
@@ -66,36 +65,18 @@
           <p class="who">{{ a.role }}{% if a.qui %} <small>({{ a.qui }}{% if a.moi %}, c'est vous{% endif %})</small>{% endif %}</p>
           <p class="state">{% if a.fait %}Acquitté{% if a.par %} par {{ a.par }}{% endif %}{% if a.quand %}, le {{ a.quand|date:"d/m/Y à H:i:s" }}{% endif %}{% elif a.invite %}Invité, pas encore acquitté{% else %}Pas encore invité{% endif %}</p>
           {% if a.message %}<blockquote>{{ a.message }}</blockquote>{% endif %}
-          {% if a.admin_peut or a.moi and not a.fait %}
+          {% if a.moi and not a.fait %}
           <form method="post" action="{% url 'ack' incident.pk %}">
             {% csrf_token %}
-            {% if a.admin_peut %}<input type="hidden" name="niveau" value="{{ a.niveau }}">{% endif %}
             <label class="sr-only" for="ack-message-{{ a.niveau }}">Message d'acquittement</label>
             <textarea id="ack-message-{{ a.niveau }}" name="message" placeholder="Votre message (facultatif)" maxlength="2000"></textarea>
             <button type="submit" class="btn btn-primary">Acquitter</button>
-          </form>
-          {% endif %}
-          {% if admin and a.fait %}
-          <form method="post" action="{% url 'incident_annuler_ack' incident.pk %}">
-            {% csrf_token %}<input type="hidden" name="niveau" value="{{ a.niveau }}">
-            <button type="submit" class="btn btn-small">Annuler l'acquittement</button>
           </form>
           {% endif %}
         </div>
       </li>
       {% endfor %}
     </ol>
-    {% if admin %}
-    <div class="admin-actions">
-      {% if incident.en_cours %}
-      <form method="post" action="{% url 'incident_cloturer' incident.pk %}" class="inline">{% csrf_token %}
-        <button type="submit" class="btn">Clôturer l'incident</button></form>
-      {% endif %}
-      <form method="post" action="{% url 'incident_supprimer' incident.pk %}" class="inline"
-            onsubmit="return confirm('Supprimer définitivement cet incident et ses messages ?')">{% csrf_token %}
-        <button type="submit" class="btn btn-danger">Supprimer l'incident</button></form>
-    </div>
-    {% endif %}
   </section>
 
   <section class="paper" aria-labelledby="h-chat">
@@ -103,7 +84,7 @@
     <ol class="log" id="chat">
       {% for c in comments %}
       <li class="line {% if not c.author and not c.auteur_admin %}sys{% endif %}">
-        <div class="head"><b>{% if c.author %}{{ c.author.get_role_display }} ({{ c.author }}){% elif c.auteur_admin %}Administrateur ({{ c.auteur_admin }}){% else %}Système{% endif %}</b><span>{% if admin %}<form method="post" action="{% url 'commentaire_supprimer' incident.pk c.pk %}" class="inline">{% csrf_token %}<button type="submit" class="btn btn-quiet btn-small">Supprimer</button></form> {% endif %}<time>{{ c.created|date:"d/m H:i:s" }}</time></span></div>
+        <div class="head"><b>{% if c.author %}{{ c.author.get_role_display }} ({{ c.author }}){% elif c.auteur_admin %}Administrateur ({{ c.auteur_admin }}){% else %}Système{% endif %}</b><span><time>{{ c.created|date:"d/m H:i:s" }}</time></span></div>
         <p>{{ c.text|linebreaksbr }}</p>
       </li>
       {% empty %}
@@ -131,10 +112,11 @@
   const chat = document.getElementById('chat');
   chat.scrollTop = chat.scrollHeight;
 
-  // Recharge la discussion toutes les 10 s, sauf pendant la saisie d'un message
+  // Recharge la discussion toutes les 10 s, sauf si un message est en cours de saisie
+  // (discussion ou acquittement), pour ne jamais effacer ce que l'opérateur écrit
   setInterval(() => {
-    const text = document.getElementById('text');
-    if (!text || (!text.value && document.activeElement !== text)) location.reload();
+    const champs = [...document.querySelectorAll('textarea')];
+    if (champs.every(c => !c.value && c !== document.activeElement)) location.reload();
   }, 10000);
 </script>
 {% endblock %}

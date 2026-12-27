@@ -1,5 +1,5 @@
 {% extends "DHT/base.html" %}
-{% block title %}Connexion - Freezer{% endblock %}
+{% block title %}Connexion - VigieSense{% endblock %}
 {% block page_class %}login-page{% endblock %}
 {% block head %}
 <style>
@@ -9,8 +9,7 @@
     background: var(--petrol); color: var(--on-petrol); padding: 56px clamp(28px, 6vw, 80px);
     display: flex; flex-direction: column; justify-content: space-between; gap: 40px;
   }
-  .intro .range { font-size: clamp(4rem, 10vw, 9rem); font-weight: 800; font-stretch: 75%; line-height: .85; letter-spacing: -.03em; }
-  .intro .range span { font-size: .3em; font-weight: 500; font-stretch: 90%; letter-spacing: 0; color: var(--on-petrol-soft); margin-left: .12em; }
+  .intro .logo { --logo-bg: var(--on-petrol); --logo-fg: var(--petrol); width: clamp(96px, 14vw, 168px); height: auto; }
   .intro p { max-width: 36ch; color: var(--on-petrol-soft); font-size: 1.1rem; }
   .intro strong { color: var(--on-petrol); display: block; font-size: 1.4rem; margin-bottom: 8px; font-stretch: 90%; }
   .form-side { display: grid; align-content: center; justify-items: start; padding: 56px clamp(28px, 6vw, 80px); background: var(--paper); }
@@ -22,15 +21,15 @@
   @media (max-width: 800px) {
     .login-page { grid-template-columns: 1fr; }
     .intro { padding-block: 32px; gap: 20px; }
-    .intro .range { font-size: 4rem; }
+    .intro .logo { width: 88px; }
   }
 </style>
 {% endblock %}
 
 {% block content %}
 <section class="intro" aria-label="Présentation">
-  <div class="range" aria-hidden="true">10–20<span>°C</span></div>
-  <p><strong>Freezer : une enceinte, trois rôles.</strong>Suivez la température en direct et acquittez les incidents quand la plage est dépassée.</p>
+  {% include "DHT/logo.html" %}
+  <p><strong>VigieSense : une enceinte, trois rôles.</strong>Suivez la température en direct et acquittez les incidents quand la plage est dépassée.</p>
 </section>
 
 <section class="form-side">

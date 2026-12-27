@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>{% block title %}Freezer{% endblock %}</title>
+  <title>{% block title %}VigieSense{% endblock %}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,200..800&display=swap" rel="stylesheet">
@@ -79,10 +79,7 @@
       padding: 12px 24px; background: var(--paper); border-bottom: 1px solid var(--line);
     }
     .brand { display: flex; align-items: center; gap: 10px; margin-right: auto; color: var(--ink); text-decoration: none; font-weight: 700; font-stretch: 85%; font-size: 1.1rem; }
-    .mark {
-      display: inline-block; padding: 1px 8px 2px; border: 2px solid var(--ink); border-radius: 7px;
-      font-weight: 800; font-stretch: 75%; font-size: 1.05rem; letter-spacing: .01em;
-    }
+    .brand .logo { width: 36px; height: 36px; flex: none; }
     .topnav { display: flex; gap: 4px; }
     .topnav a { color: var(--ink); text-decoration: none; padding: 8px 12px; border-bottom: 3px solid transparent; font-weight: 500; }
     .topnav a:hover { border-bottom-color: var(--line-strong); }
@@ -162,15 +159,14 @@
   {% if user.is_authenticated %}
   {% with page=request.resolver_match.url_name %}
   <header class="topbar">
-    <a class="brand" href="{% url 'dashboard' %}"><span class="mark">10–20</span>Freezer</a>
+    <a class="brand" href="{% url 'dashboard' %}">{% include "DHT/logo.html" %}VigieSense</a>
     <nav class="topnav" aria-label="Navigation principale">
-      <a href="{% url 'dashboard' %}" {% if page == 'dashboard' %}aria-current="page"{% endif %}>Tableau de bord</a>
-      <a href="{% url 'incidents' %}" {% if page == 'incidents' or page == 'incident' %}aria-current="page"{% endif %}>Incidents</a>
       {% if user.is_superuser %}
       <a href="{% url 'gestion_utilisateurs' %}" {% if page == 'gestion_utilisateurs' or page == 'gestion_utilisateur' or page == 'gestion_utilisateur_nouveau' %}aria-current="page"{% endif %}>Utilisateurs</a>
-      <a href="{% url 'gestion_mesures' %}" {% if page == 'gestion_mesures' %}aria-current="page"{% endif %}>Mesures</a>
       <a href="{% url 'gestion_securite' %}" {% if page == 'gestion_securite' %}aria-current="page"{% endif %}>Sécurité</a>
-      <a href="{% url 'admin:index' %}">Console Django</a>
+      {% else %}
+      <a href="{% url 'dashboard' %}" {% if page == 'dashboard' %}aria-current="page"{% endif %}>Tableau de bord</a>
+      <a href="{% url 'incidents' %}" {% if page == 'incidents' or page == 'incident' %}aria-current="page"{% endif %}>Incidents</a>
       {% endif %}
     </nav>
     <div class="me-box">

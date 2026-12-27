@@ -1,5 +1,5 @@
 {% extends "DHT/base.html" %}
-{% block title %}Incidents - Freezer{% endblock %}
+{% block title %}Incidents - VigieSense{% endblock %}
 {% block head %}
 <meta http-equiv="refresh" content="15">
 <style>
@@ -22,7 +22,7 @@
   {% if ouverts %}<strong class="open">{{ ouverts }} incident{{ ouverts|pluralize }} en cours</strong>{% else %}<strong>Aucun incident en cours</strong>{% endif %}
   et {{ clotures }} clôturé{{ clotures|pluralize }}.
   Un incident s'ouvre quand une mesure sort de la plage et se clôture quand la température y revient.
-  {% if profil %}Vous êtes connecté en tant que {{ profil.get_role_display }}.{% else %}Vous consultez les incidents en tant qu'administrateur.{% endif %}
+  Vous êtes connecté en tant que {{ profil.get_role_display }}.
 </p>
 
 <form method="get" class="filters" aria-label="Filtrer les incidents">

@@ -9,14 +9,14 @@ from django.contrib.auth.decorators import login_required
 from datetime import timedelta
 
 from django.db import connection
-from django.db.models import Count, Q
+from django.db.models import Count
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.timesince import timesince
 from django.views.decorators.http import require_POST
 
-from .models import Comment, Dht11, Incident, Operateur, TentativeConnexion
+from .models import Dht11, Operateur, TentativeConnexion
 
 User = get_user_model()
 
@@ -60,6 +60,8 @@ class UtilisateurForm(forms.Form):
 
     def clean_role(self):
         role = self.cleaned_data["role"]
+        if role and self.user is not None and self.user.is_superuser:
+            raise forms.ValidationError("L'administrateur ne peut pas avoir de rôle d'opérateur.")
         if role:
             autres = Operateur.objects.filter(role=role)
             if self.user is not None:
@@ -132,86 +134,6 @@ def utilisateur_supprimer(request, pk):
         user.delete()
         messages.success(request, f"Utilisateur {user.username} supprimé.")
     return redirect("gestion_utilisateurs")
-
-
-def mesures_invalides():
-    t_min, t_max = settings.SENSOR_TEMP_LIMITS
-    h_min, h_max = settings.SENSOR_HUM_LIMITS
-    return Dht11.objects.filter(
-        Q(temp__isnull=True, hum__isnull=True) | Q(temp__lt=t_min) | Q(temp__gt=t_max)
-        | Q(hum__lt=h_min) | Q(hum__gt=h_max))
-
-
-@superuser_required
-def mesures(request):
-    return render(request, "DHT/gestion_mesures.html", {
-        "mesures": Dht11.objects.order_by("-dt", "-id")[:100],
-        "total": Dht11.objects.count(),
-        "invalides": mesures_invalides().count(),
-    })
-
-
-@superuser_required
-@require_POST
-def mesure_supprimer(request, pk):
-    get_object_or_404(Dht11, pk=pk).delete()
-    messages.success(request, "Mesure supprimée.")
-    return redirect("gestion_mesures")
-
-
-@superuser_required
-@require_POST
-def mesures_nettoyer(request):
-    n, _ = mesures_invalides().delete()
-    messages.success(request, f"{n} mesure(s) invalide(s) supprimée(s).")
-    return redirect("gestion_mesures")
-
-
-@superuser_required
-@require_POST
-def incident_cloturer(request, pk):
-    incident = get_object_or_404(Incident, pk=pk)
-    if incident.en_cours:
-        incident.cloturer(timezone.now())
-        Comment.objects.create(incident=incident, text=f"Incident clôturé manuellement par l'administrateur {request.user.username}.")
-        messages.success(request, "Incident clôturé.")
-    return redirect("incident", pk=pk)
-
-
-@superuser_required
-@require_POST
-def incident_annuler_ack(request, pk):
-    incident = get_object_or_404(Incident, pk=pk)
-    try:
-        n = int(request.POST.get("niveau", ""))
-    except ValueError:
-        return HttpResponseForbidden("Niveau invalide")
-    if n not in Operateur.NIVEAUX.values():
-        return HttpResponseForbidden("Niveau invalide")
-    setattr(incident, f"ack{n}", False)
-    setattr(incident, f"message{n}", "")
-    setattr(incident, f"ack{n}_at", None)
-    setattr(incident, f"ack{n}_par", "")
-    incident.save(update_fields=[f"ack{n}", f"message{n}", f"ack{n}_at", f"ack{n}_par"])
-    role = Operateur.Role(Operateur.role_du_niveau(n)).label
-    Comment.objects.create(incident=incident, text=f"{role} : acquittement annulé par l'administrateur {request.user.username}.")
-    messages.success(request, "Acquittement annulé.")
-    return redirect("incident", pk=pk)
-
-
-@superuser_required
-@require_POST
-def incident_supprimer(request, pk):
-    get_object_or_404(Incident, pk=pk).delete()
-    messages.success(request, "Incident supprimé.")
-    return redirect("incidents")
-
-
-@superuser_required
-@require_POST
-def commentaire_supprimer(request, pk, comment_pk):
-    get_object_or_404(Comment, pk=comment_pk, incident_id=pk).delete()
-    return redirect("incident", pk=pk)
 
 
 SEUIL_ATTAQUE = 5  # échecs depuis une même adresse en une heure

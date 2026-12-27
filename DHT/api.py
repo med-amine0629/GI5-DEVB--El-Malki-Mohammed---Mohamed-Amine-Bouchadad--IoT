@@ -6,12 +6,12 @@ from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.db.models import Avg, Count, Max, Min
 from django.db.models.functions import TruncHour
-from django.http import HttpResponse
+from django.http import HttpResponse, HttpResponseForbidden
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import BasePermission
 from rest_framework import generics
 from rest_framework.response import Response
 
@@ -24,6 +24,14 @@ from .serializers import DHT11serialize, IncidentSerializer
 
 
 MAX_POINTS = 600
+
+
+class PasAdministrateur(BasePermission):
+    """Compte connecté qui n'est pas l'administrateur : lui n'a pas accès aux mesures."""
+    message = "Réservé aux opérateurs."
+
+    def has_permission(self, request, view):
+        return bool(request.user and request.user.is_authenticated and not request.user.is_superuser)
 
 
 def lire_instant(texte, fin_de_journee=False):
@@ -48,7 +56,7 @@ def lire_instant(texte, fin_de_journee=False):
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
+@permission_classes([PasAdministrateur])
 def Dlist(request):
     all_data = Dht11.objects.all()
     data = DHT11serialize(all_data, many=True).data
@@ -56,7 +64,7 @@ def Dlist(request):
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
+@permission_classes([PasAdministrateur])
 def Dlatest(request):
     try:
         limit = min(int(request.GET.get('limit', 50)), 500)
@@ -91,7 +99,7 @@ def Dlatest(request):
 
 
 @api_view(['POST'])
-@permission_classes([IsAuthenticated])
+@permission_classes([PasAdministrateur])
 def led(request):
     state = str(request.data.get('state', '')).upper()
     if state not in ('ON', 'OFF'):
@@ -118,7 +126,7 @@ class Dhtviews(generics.CreateAPIView):
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
+@permission_classes([PasAdministrateur])
 def status(request):
     last = Dht11.objects.exclude(temp__isnull=True).order_by('-dt').first()
     incident = Incident.objects.filter(en_cours=True).first()
@@ -142,7 +150,7 @@ def day_measures(request):
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
+@permission_classes([PasAdministrateur])
 def history(request):
     try:
         day, rows = day_measures(request)
@@ -161,6 +169,8 @@ def history(request):
 
 @login_required
 def export_csv(request):
+    if request.user.is_superuser:
+        return HttpResponseForbidden("Réservé aux opérateurs")
     try:
         day, rows = day_measures(request)
     except ValueError:

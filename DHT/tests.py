@@ -364,43 +364,44 @@ class AdministrateurTests(TestCase):
         mesure(9.0)  # ouvre l'incident, niveau 1
         self.incident = Incident.objects.get()
 
-    def test_admin_voit_les_incidents(self):
-        self.assertEqual(self.client.get('/incidents/').status_code, 200)
-        self.assertEqual(self.client.get(f'/incidents/{self.incident.pk}/').status_code, 200)
+    def test_admin_arrive_sur_les_utilisateurs(self):
+        self.client.logout()
+        res = self.client.post('/login/', {'username': 'admin', 'password': 'secret-test'}, follow=True)
+        self.assertEqual(res.request['PATH_INFO'], '/gestion/utilisateurs/')
+        self.assertNotContains(res, 'Tableau de bord')
+        self.assertNotContains(res, 'href="/incidents/"')
+        self.assertContains(res, 'href="/gestion/securite/"')
+        self.assertEqual(self.client.get('/gestion/securite/').status_code, 200)
 
-    def test_admin_acquitte_un_niveau_invite(self):
-        res = self.client.post(f'/incidents/{self.incident.pk}/ack/', {'niveau': 1, 'message': 'ok'})
-        self.assertEqual(res.status_code, 302)
-        self.incident.refresh_from_db()
-        self.assertTrue(self.incident.ack1)
-        self.assertIn('admin', self.incident.message1)
+    def test_admin_n_accede_ni_au_tableau_de_bord_ni_aux_incidents(self):
+        for url in ('/', '/incidents/', f'/incidents/{self.incident.pk}/'):
+            self.assertRedirects(self.client.get(url), '/gestion/utilisateurs/')
 
-    def test_admin_ne_peut_pas_acquitter_un_niveau_non_invite(self):
-        res = self.client.post(f'/incidents/{self.incident.pk}/ack/', {'niveau': 3})
-        self.assertEqual(res.status_code, 403)
-        res = self.client.post(f'/incidents/{self.incident.pk}/ack/', {'niveau': 'x'})
-        self.assertEqual(res.status_code, 403)
-
-    def test_admin_ecrit_dans_le_chat(self):
-        self.client.post(f'/incidents/{self.incident.pk}/', {'text': 'Bonjour'})
-        c = Comment.objects.filter(text='Bonjour').get()
-        self.assertEqual(c.auteur_admin, 'admin')
-        self.assertIsNone(c.author)
-
-    def test_admin_cloture_et_annule_un_ack(self):
-        self.client.post(f'/incidents/{self.incident.pk}/ack/', {'niveau': 1})
-        self.client.post(f'/incidents/{self.incident.pk}/annuler-ack/', {'niveau': 1})
-        self.client.post(f'/incidents/{self.incident.pk}/cloturer/')
+    def test_admin_ne_peut_pas_agir_sur_un_incident(self):
+        messages_avant = Comment.objects.count()
+        for url, donnees in ((f'/incidents/{self.incident.pk}/', {'text': 'Bonjour'}),
+                             (f'/incidents/{self.incident.pk}/ack/', {'niveau': 1})):
+            self.assertEqual(self.client.post(url, donnees).status_code, 403, url)
         self.incident.refresh_from_db()
         self.assertFalse(self.incident.ack1)
-        self.assertFalse(self.incident.en_cours)
+        self.assertEqual(Comment.objects.count(), messages_avant)
 
-    def test_admin_supprime_un_message_et_un_incident(self):
-        c = Comment.objects.filter(incident=self.incident).first()
-        self.client.post(f'/incidents/{self.incident.pk}/commentaires/{c.pk}/supprimer/')
-        self.assertFalse(Comment.objects.filter(pk=c.pk).exists())
-        self.client.post(f'/incidents/{self.incident.pk}/supprimer/')
-        self.assertEqual(Incident.objects.count(), 0)
+    def test_admin_ne_lit_pas_les_mesures_par_l_api(self):
+        for url in ('/api/get', '/api/latest', '/api/status', '/api/history', '/api/export.csv'):
+            self.assertEqual(self.client.get(url).status_code, 403, url)
+        self.assertEqual(self.client.post('/api/led', {'state': 'ON'}).status_code, 403)
+
+    def test_console_django_limitee_aux_comptes(self):
+        self.assertEqual(self.client.get('/admin/').status_code, 200)
+        self.assertEqual(self.client.get('/admin/auth/user/').status_code, 200)
+        for url in ('/admin/DHT/incident/', '/admin/DHT/dht11/', '/gestion/mesures/'):
+            self.assertEqual(self.client.get(url).status_code, 404, url)
+
+    def test_admin_ne_peut_pas_se_donner_un_role(self):
+        Operateur.objects.filter(role='CEO').delete()
+        res = self.client.post(f'/gestion/utilisateurs/{self.admin.pk}/', {'username': 'admin', 'role': 'CEO'})
+        self.assertEqual(res.status_code, 200)
+        self.assertFalse(Operateur.objects.filter(user=self.admin).exists())
 
     def test_creer_modifier_supprimer_un_utilisateur(self):
         Operateur.objects.filter(role='CEO').delete()
@@ -427,22 +428,10 @@ class AdministrateurTests(TestCase):
         self.client.post(f'/gestion/utilisateurs/{self.admin.pk}/supprimer/')
         self.assertTrue(User.objects.filter(pk=self.admin.pk).exists())
 
-    def test_gestion_des_mesures(self):
-        Dht11.objects.create(temp=None, hum=None)
-        Dht11.objects.create(temp=5.0, hum=-4.0)
-        self.assertEqual(self.client.get('/gestion/mesures/').status_code, 200)
-        self.client.post('/gestion/mesures/nettoyer/')
-        self.assertFalse(Dht11.objects.filter(temp__isnull=True).exists())
-        self.assertFalse(Dht11.objects.filter(hum__lt=0).exists())
-
     def test_pages_de_gestion_interdites_aux_operateurs(self):
         self.client.force_login(User.objects.get(username='tech'))
-        for url in ('/gestion/utilisateurs/', '/gestion/mesures/', '/gestion/utilisateurs/nouveau/'):
+        for url in ('/gestion/utilisateurs/', '/gestion/securite/', '/gestion/utilisateurs/nouveau/'):
             self.assertEqual(self.client.get(url).status_code, 403, url)
-        res = self.client.post(f'/incidents/{self.incident.pk}/cloturer/')
-        self.assertEqual(res.status_code, 403)
-        self.incident.refresh_from_db()
-        self.assertTrue(self.incident.en_cours)
 
 
 @override_settings(TELEGRAM_TOKEN='', TELEGRAM_CHAT_ID='', PASSWORD_HASHERS=HASHERS_TEST)
@@ -479,7 +468,7 @@ class AuditEtFiltresTests(TestCase):
         self.assertFalse(Incident.objects.get().limite_depassee)
 
     def test_filtre_de_periode_des_graphiques(self):
-        self.client.force_login(self.admin)
+        self.client.force_login(User.objects.get(username='tech'))
         vieux = Dht11.objects.create(temp=5.0, hum=40.0)
         Dht11.objects.filter(pk=vieux.pk).update(dt=timezone.now() - timedelta(days=3))
         Dht11.objects.create(temp=6.0, hum=41.0)
@@ -492,13 +481,13 @@ class AuditEtFiltresTests(TestCase):
         self.assertEqual(self.client.get('/api/latest', {'du': '2026-12-02', 'au': '2026-12-01'}).status_code, 400)
 
     def test_filtre_sur_longue_periode_limite_les_points(self):
-        self.client.force_login(self.admin)
+        self.client.force_login(User.objects.get(username='tech'))
         Dht11.objects.bulk_create([Dht11(temp=5.0, hum=40.0) for _ in range(1500)])
         res = self.client.get('/api/latest', {'du': '2000-01-01'}).json()
         self.assertLessEqual(len(res['data']), 601)
 
     def test_filtre_des_incidents(self):
-        self.client.force_login(self.admin)
+        self.client.force_login(User.objects.get(username='tech'))
         mesure(9.0)
         mesure(5.0)  # clôture
         mesure(9.0)  # nouvel incident
@@ -598,3 +587,16 @@ class PlageConfigureeTests(TestCase):
         p = prevision.prevoir()
         self.assertEqual(p['methode'], 'tendance')
         self.assertFalse(p['alerte'])
+
+
+class OrdreIncidentsTests(TestCase):
+    def test_incident_le_plus_recent_en_premier(self):
+        creer_operateurs()
+        maintenant = timezone.now()
+        for jours in (5, 3, 0):
+            Incident.objects.create(debut=maintenant - timedelta(days=jours), en_cours=jours == 0,
+                                    temperature_min=21, temperature_max=22)
+        self.client.force_login(User.objects.get(username='tech'))
+        liste = list(self.client.get('/incidents/').context['incidents'])
+        self.assertTrue(liste[0].en_cours)
+        self.assertEqual(liste, sorted(liste, key=lambda i: i.debut, reverse=True))

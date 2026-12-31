@@ -397,6 +397,12 @@ class AdministrateurTests(TestCase):
         for url in ('/admin/DHT/incident/', '/admin/DHT/dht11/', '/gestion/mesures/'):
             self.assertEqual(self.client.get(url).status_code, 404, url)
 
+    def test_menu_admin_contient_la_console_django(self):
+        for url in ('/gestion/utilisateurs/', '/gestion/securite/'):
+            self.assertContains(self.client.get(url), 'href="/admin/"', msg_prefix=url)
+        self.client.force_login(Operateur.objects.get(role='TECH').user)
+        self.assertNotContains(self.client.get('/'), 'href="/admin/"')
+
     def test_admin_ne_peut_pas_se_donner_un_role(self):
         Operateur.objects.filter(role='CEO').delete()
         res = self.client.post(f'/gestion/utilisateurs/{self.admin.pk}/', {'username': 'admin', 'role': 'CEO'})
@@ -572,13 +578,14 @@ class PrevisionTests(TestCase):
 
 
 class PlageConfigureeTests(TestCase):
-    def test_plage_10_a_20(self):
-        for temp in (10.0, 15.0, 20.0):
+    def test_plage_par_defaut_2_a_8(self):
+        for temp in (2.0, 5.0, 8.0):
             mesure(temp)
         self.assertEqual(Incident.objects.count(), 0)
-        mesure(20.5)
+        mesure(8.5)
         self.assertTrue(Incident.objects.get().en_cours)
 
+    @override_settings(COLD_CHAIN_MIN_TEMP=10.0, COLD_CHAIN_MAX_TEMP=20.0)
     def test_modele_non_utilise_hors_de_sa_plage(self):
         maintenant = timezone.now()
         for minutes in (15, 10, 5, 0):

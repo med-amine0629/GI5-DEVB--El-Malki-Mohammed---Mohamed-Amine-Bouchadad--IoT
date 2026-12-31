@@ -164,6 +164,7 @@
       {% if user.is_superuser %}
       <a href="{% url 'gestion_utilisateurs' %}" {% if page == 'gestion_utilisateurs' or page == 'gestion_utilisateur' or page == 'gestion_utilisateur_nouveau' %}aria-current="page"{% endif %}>Utilisateurs</a>
       <a href="{% url 'gestion_securite' %}" {% if page == 'gestion_securite' %}aria-current="page"{% endif %}>Sécurité</a>
+      <a href="{% url 'admin:index' %}">Console Django</a>
       {% else %}
       <a href="{% url 'dashboard' %}" {% if page == 'dashboard' %}aria-current="page"{% endif %}>Tableau de bord</a>
       <a href="{% url 'incidents' %}" {% if page == 'incidents' or page == 'incident' %}aria-current="page"{% endif %}>Incidents</a>

@@ -16,6 +16,16 @@ from pathlib import Path
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+# Secrets (jeton Telegram, mot de passe e-mail...) : fichier .env à la racine, jamais commité.
+# Format : NOM=valeur, une par ligne. Une vraie variable d'environnement a la priorité.
+_env = BASE_DIR / '.env'
+if _env.exists():
+    for _ligne in _env.read_text(encoding='utf-8').splitlines():
+        _ligne = _ligne.strip()
+        if _ligne and not _ligne.startswith('#') and '=' in _ligne:
+            _cle, _valeur = _ligne.split('=', 1)
+            os.environ.setdefault(_cle.strip(), _valeur.strip().strip('"\''))
+
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
